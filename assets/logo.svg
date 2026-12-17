@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Tracecut">
+  <!-- Single warm stone-beige tile -->
+  <rect x="1" y="1" width="126" height="126" rx="28" fill="#F4EFE6" stroke="#DBD3C5" stroke-width="1.5" />
+
+  <!-- Two muted noisy traces terminated before the cut -->
+  <path d="M28 38 H53 L51 45 H28 Z" fill="#C4BCB0" />
+  <path d="M28 81 H43 L41 88 H28 Z" fill="#C4BCB0" />
+
+  <!-- Diagonal cut line (warm bronze, behind the surviving trace) -->
+  <line x1="60" y1="32" x2="45" y2="94" stroke="#9A7B4F" stroke-width="2.5" stroke-linecap="round" />
+
+  <!-- Surviving trace passing cleanly through the cut into a verified checkmark -->
+  <path d="M28 63 H60" fill="none" stroke="#1C1917" stroke-width="8" stroke-linecap="round" />
+  <path d="M60 63 L73 77 L99 42" fill="none" stroke="#1F4E3D" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

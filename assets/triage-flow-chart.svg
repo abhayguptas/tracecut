@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 260" width="920" height="260" role="img" aria-label="How Tracecut filters scanner noise">
+  <defs>
+    <marker id="tf-pine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#1F4E3D" />
+    </marker>
+  </defs>
+
+  <!-- Warm paper sheet -->
+  <rect x="0.5" y="0.5" width="919" height="259" rx="12" fill="#F8F5EE" stroke="#DDD5C7" />
+
+  <!-- Editorial Header -->
+  <text x="36" y="40" fill="#1C1917" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400">Separating real risk from scanner noise</text>
+  <text x="36" y="59" fill="#78716C" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Static TypeScript call-graph check run before any AI patcher is called</text>
+  <line x1="36" y1="74" x2="884" y2="74" stroke="#E4DDD0" stroke-width="1" />
+
+  <!-- Left traces (4 incoming alert paths) -->
+  <text x="36" y="103" fill="#57534E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">devDependencies only</text>
+  <line x1="226" y1="99" x2="438" y2="99" stroke="#C8C0B2" stroke-width="2" stroke-linecap="round" />
+
+  <text x="36" y="137" fill="#57534E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Dead files &amp; type-only imports</text>
+  <line x1="226" y1="133" x2="429" y2="133" stroke="#C8C0B2" stroke-width="2" stroke-linecap="round" />
+
+  <text x="36" y="171" fill="#57534E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5">Uncalled helper functions</text>
+  <line x1="226" y1="167" x2="420" y2="167" stroke="#C8C0B2" stroke-width="2" stroke-linecap="round" />
+
+  <text x="36" y="213" fill="#1C1917" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Reachable from entry point</text>
+  <path d="M226 209 H576" fill="none" stroke="#1F4E3D" stroke-width="3" stroke-linecap="round" marker-end="url(#tf-pine)" />
+
+  <!-- Diagonal surgical cut plane -->
+  <line x1="454" y1="84" x2="418" y2="232" stroke="#9A7B4F" stroke-width="2.25" stroke-linecap="round" />
+  <text x="466" y="96" fill="#8C6D46" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">REACHABILITY CUT</text>
+
+  <!-- Right outcomes (clean rule-separated blocks, no AI pill clutter) -->
+  <rect x="596" y="90" width="288" height="84" rx="8" fill="#F2EDE3" stroke="#E0D8C9" />
+  <text x="614" y="114" fill="#57534E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600">Silenced with proof</text>
+  <text x="614" y="135" fill="#78716C" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Recorded as unreachable in run-state.json.</text>
+  <text x="614" y="153" fill="#78716C" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">No worktree or patch worker spawned.</text>
+
+  <rect x="596" y="186" width="288" height="50" rx="8" fill="#EBF2EE" stroke="#BDD1C5" />
+  <text x="614" y="208" fill="#1F4E3D" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600">Sent to Tirion &amp; verified</text>
+  <text x="614" y="225" fill="#3F5E52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5">Minimal patch + test + Quality Gate check</text>
+</svg>

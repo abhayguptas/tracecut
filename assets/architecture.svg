@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 356" width="920" height="356" role="img" aria-label="Tracecut 4-Agent Workflow Architecture">
+  <defs>
+    <marker id="ar-taupe" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#78716C" />
+    </marker>
+    <marker id="ar-pine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#1B4332" />
+    </marker>
+    <marker id="ar-terra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#B45309" />
+    </marker>
+  </defs>
+
+  <!-- Warm paper sheet -->
+  <rect x="0.5" y="0.5" width="919" height="355" rx="14" fill="#FAF7F2" stroke="#D6CEC0" />
+
+  <!-- Header -->
+  <text x="28" y="34" fill="#1C1917" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600">How an Overnight Run Moves Through the Crew</text>
+  <text x="28" y="51" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Four Omega agents · Deterministic checks at every handoff</text>
+  <line x1="28" y1="62" x2="892" y2="62" stroke="#E6DFD3" stroke-width="1" />
+
+  <!-- Stage 1: Scout -->
+  <rect x="28" y="78" width="190" height="118" rx="10" fill="#FFFDF9" stroke="#D6CEC0" />
+  <text x="42" y="100" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">01 · SCOUT</text>
+  <text x="42" y="120" fill="#1C1917" font-family="-apple-system, sans-serif" font-size="13" font-weight="600">Read Real Alerts</text>
+  <text x="42" y="140" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">npmAudit.ts (--json)</text>
+  <text x="42" y="156" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">sonarClient.ts (Cloud)</text>
+  <rect x="42" y="168" width="114" height="18" rx="4" fill="#F2ECE1" />
+  <text x="99" y="180" text-anchor="middle" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9">status: discovered</text>
+
+  <line x1="218" y1="137" x2="248" y2="137" stroke="#78716C" stroke-width="1.5" marker-end="url(#ar-taupe)" />
+
+  <!-- Stage 2: Tracer -->
+  <rect x="254" y="78" width="194" height="118" rx="10" fill="#FFFDF9" stroke="#2D6A4F" stroke-width="1.25" />
+  <text x="268" y="100" fill="#1B4332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">02 · TRACER</text>
+  <text x="268" y="120" fill="#1C1917" font-family="-apple-system, sans-serif" font-size="13" font-weight="600">Check Reachability</text>
+  <text x="268" y="140" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">TS Compiler AST Graph</text>
+  <text x="268" y="156" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Trace from entry points</text>
+  <rect x="268" y="168" width="114" height="18" rx="4" fill="#EDF4F0" />
+  <text x="325" y="180" text-anchor="middle" fill="#1B4332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9">proofPath[] saved</text>
+
+  <!-- Branch down from Tracer -->
+  <path d="M351 196 V222" stroke="#A8A29E" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#ar-taupe)" />
+  <rect x="254" y="228" width="194" height="44" rx="8" fill="#F2ECE1" stroke="#DFD7C8" />
+  <text x="351" y="247" text-anchor="middle" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">UNREACHABLE SILENCED</text>
+  <text x="351" y="262" text-anchor="middle" fill="#78716C" font-family="-apple-system, sans-serif" font-size="10.5">Dead code or dev-only skipped</text>
+
+  <line x1="448" y1="137" x2="480" y2="137" stroke="#1B4332" stroke-width="1.75" marker-end="url(#ar-pine)" />
+
+  <!-- Stage 3: Patcher -->
+  <rect x="486" y="78" width="190" height="118" rx="10" fill="#FFFDF9" stroke="#D6CEC0" />
+  <text x="500" y="100" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">03 · PATCHER</text>
+  <text x="500" y="120" fill="#1C1917" font-family="-apple-system, sans-serif" font-size="13" font-weight="600">Fix in Git Worktree</text>
+  <text x="500" y="140" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">SubagentSupervisor</text>
+  <text x="500" y="156" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">tirion --prompt</text>
+  <rect x="500" y="168" width="132" height="18" rx="4" fill="#F2ECE1" />
+  <text x="566" y="180" text-anchor="middle" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9">.worktrees/fix-&lt;id&gt;</text>
+
+  <line x1="676" y1="137" x2="706" y2="137" stroke="#1B4332" stroke-width="1.75" marker-end="url(#ar-pine)" />
+
+  <!-- Stage 4: Gatekeeper -->
+  <rect x="712" y="78" width="180" height="118" rx="10" fill="#FFFDF9" stroke="#D6CEC0" />
+  <text x="726" y="100" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">04 · GATEKEEPER</text>
+  <text x="726" y="120" fill="#1C1917" font-family="-apple-system, sans-serif" font-size="13" font-weight="600">Verify Before PR</text>
+  <text x="726" y="140" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">npm test + Re-check</text>
+  <text x="726" y="156" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">Sonar Quality Gate</text>
+  <rect x="726" y="168" width="142" height="18" rx="4" fill="#EDF4F0" />
+  <text x="797" y="180" text-anchor="middle" fill="#1B4332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9">gh pr list -&gt; create</text>
+
+  <!-- Gatekeeper outputs -->
+  <path d="M756 196 V222" stroke="#B45309" stroke-width="1.5" marker-end="url(#ar-terra)" />
+  <path d="M846 196 V222" stroke="#1B4332" stroke-width="1.5" marker-end="url(#ar-pine)" />
+
+  <rect x="486" y="228" width="212" height="44" rx="8" fill="#FEF6EE" stroke="#E8C5A5" />
+  <text x="592" y="247" text-anchor="middle" fill="#9A3412" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">HONEST REFUSAL (NO BAD PR)</text>
+  <text x="592" y="262" text-anchor="middle" fill="#78716C" font-family="-apple-system, sans-serif" font-size="10.5">Listed with exact failure reason</text>
+
+  <rect x="712" y="228" width="180" height="44" rx="8" fill="#EDF4F0" stroke="#A7C9B5" />
+  <text x="802" y="247" text-anchor="middle" fill="#1B4332" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="600">MORNING REPORT</text>
+  <text x="802" y="262" text-anchor="middle" fill="#57534E" font-family="-apple-system, sans-serif" font-size="10.5">Calm HTML + Markdown brief</text>
+
+  <!-- Bottom durability bar -->
+  <rect x="28" y="292" width="864" height="44" rx="8" fill="#F2ECE1" stroke="#DFD7C8" />
+  <text x="44" y="311" fill="#1C1917" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="600">Crash-Safe Persistence Layer</text>
+  <text x="44" y="326" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">
+    state/run-state.json (atomic tmp+fsync+rename)  ·  FileWorkflowRunStore  ·  FileMemoryStore  ·  runs/night-shift.jsonl
+  </text>
+</svg>

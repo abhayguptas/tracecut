@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 248" width="920" height="248" role="img" aria-label="Verified 3-Point Pull-the-Plug Crash Drill">
+  <!-- Warm paper sheet -->
+  <rect x="0.5" y="0.5" width="919" height="247" rx="12" fill="#F8F5EE" stroke="#DDD5C7" />
+
+  <!-- Editorial Header -->
+  <text x="36" y="40" fill="#1C1917" font-family="Georgia, 'Times New Roman', serif" font-size="18" font-weight="400">Pull-the-plug recovery across three crash points</text>
+  <text x="36" y="59" fill="#78716C" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Tested in tests/crashDrill.test.ts by killing real child processes with SIGKILL</text>
+  <line x1="36" y1="74" x2="884" y2="74" stroke="#E4DDD0" stroke-width="1" />
+
+  <!-- Horizontal Timeline Spine -->
+  <line x1="56" y1="106" x2="864" y2="106" stroke="#D6CEC0" stroke-width="2" />
+
+  <!-- Point 01 -->
+  <circle cx="56" cy="106" r="6" fill="#8C6D46" />
+  <text x="72" y="100" fill="#8C6D46" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">01 · MID-TRACE KILL</text>
+  <text x="36" y="138" fill="#1C1917" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600">Killed after 3 of 5 alerts</text>
+  <text x="36" y="158" fill="#57534E" font-family="-apple-system, sans-serif" font-size="11.5">SIGKILL fired mid-reachability</text>
+
+  <!-- 5-alert minimal progress bar -->
+  <rect x="36" y="174" width="42" height="7" rx="2" fill="#C8C0B2" />
+  <rect x="82" y="174" width="42" height="7" rx="2" fill="#C8C0B2" />
+  <rect x="128" y="174" width="42" height="7" rx="2" fill="#C8C0B2" />
+  <rect x="174" y="174" width="42" height="7" rx="2" fill="#1F4E3D" />
+  <rect x="220" y="174" width="42" height="7" rx="2" fill="#1F4E3D" />
+  <text x="36" y="198" fill="#78716C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">1-3 skipped</text>
+  <text x="174" y="198" fill="#1F4E3D" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5">4-5 resumed</text>
+  <text x="36" y="220" fill="#57534E" font-family="-apple-system, sans-serif" font-size="11.5">Continues cleanly at alert #4</text>
+
+  <!-- Vertical separator 1 -->
+  <line x1="318" y1="126" x2="318" y2="226" stroke="#E4DDD0" stroke-width="1" />
+
+  <!-- Point 02 -->
+  <circle cx="348" cy="106" r="6" fill="#8C6D46" />
+  <text x="364" y="100" fill="#8C6D46" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">02 · WORKTREE KILL</text>
+  <text x="338" y="138" fill="#1C1917" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600">Killed with locked worktree</text>
+  <text x="338" y="158" fill="#57534E" font-family="-apple-system, sans-serif" font-size="11.5">Left orphaned edit in .worktrees/</text>
+  <text x="338" y="182" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">git worktree remove --force --force</text>
+  <text x="338" y="202" fill="#57534E" font-family="-apple-system, sans-serif" font-size="11.5">Prunes lock file on restart</text>
+  <text x="338" y="220" fill="#1F4E3D" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="500">Retries cleanly -&gt; verified</text>
+
+  <!-- Vertical separator 2 -->
+  <line x1="616" y1="126" x2="616" y2="226" stroke="#E4DDD0" stroke-width="1" />
+
+  <!-- Point 03 -->
+  <circle cx="646" cy="106" r="6" fill="#8C6D46" />
+  <text x="662" y="100" fill="#8C6D46" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600">03 · POST-PUSH KILL</text>
+  <text x="636" y="138" fill="#1C1917" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600">Killed before saving PR URL</text>
+  <text x="636" y="158" fill="#57534E" font-family="-apple-system, sans-serif" font-size="11.5">PR #88 already existed on GitHub</text>
+  <text x="636" y="182" fill="#57534E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">gh pr list --head tracecut/fix-*</text>
+  <text x="636" y="202" fill="#57534E" font-family="-apple-system, sans-serif" font-size="11.5">0 duplicate PRs opened</text>
+  <text x="636" y="220" fill="#1F4E3D" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="500">Reuses PR #88 -&gt; pr_opened</text>
+</svg>
