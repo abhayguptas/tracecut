@@ -1,0 +1,16 @@
+# Dependencies & build output
+/node_modules/
+/dist/
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Runtime transient state, isolated git worktrees, and scratch previews
+/state/
+/.worktrees/
+/scratch/
+
+# Keep runs/ committed for real overnight execution logs
+!/runs/
