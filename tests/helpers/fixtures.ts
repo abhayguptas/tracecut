@@ -1,6 +1,6 @@
 import type { SubagentRunResult } from '@future-agi/omega-core';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { CrewDependencies } from '../../src/agents/crew.js';
 import type { TracecutConfig } from '../../src/config.js';
@@ -124,6 +124,12 @@ export function createSubagentResult(
   };
 }
 
+const GIT_BIN = existsSync('/usr/bin/git') ? '/usr/bin/git' : '/opt/homebrew/bin/git';
+const SAFE_GIT_ENV: NodeJS.ProcessEnv = {
+  ...process.env,
+  PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin',
+};
+
 export function initGitRepo(
   repoDir: string,
   options: {
@@ -139,11 +145,16 @@ export function initGitRepo(
   for (const [relPath, content] of Object.entries(files)) {
     writeFileSync(join(repoDir, relPath), content, 'utf8');
   }
-  execFileSync('git', ['init', '-b', 'main'], { cwd: repoDir });
-  execFileSync('git', ['config', 'user.email', 'test@tracecut.dev'], { cwd: repoDir });
-  execFileSync('git', ['config', 'user.name', 'Tracecut Test'], { cwd: repoDir });
-  execFileSync('git', ['add', '-A'], { cwd: repoDir });
-  execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir });
+  const gitSteps: readonly (readonly string[])[] = [
+    ['init', '-b', 'main'],
+    ['config', 'user.email', 'test@tracecut.dev'],
+    ['config', 'user.name', 'Tracecut Test'],
+    ['add', '-A'],
+    ['commit', '-m', 'init'],
+  ];
+  for (const args of gitSteps) {
+    execFileSync(GIT_BIN, [...args], { cwd: repoDir, env: SAFE_GIT_ENV });
+  }
 }
 
 export function createFakeTirionBinary(
