@@ -143,7 +143,16 @@ function shortenRunId(runId: string): string {
 }
 
 function normalizeAnchorSlug(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+  const slug = raw.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  let start = 0;
+  let end = slug.length;
+  while (start < end && slug.charCodeAt(start) === 45) {
+    start += 1;
+  }
+  while (end > start && slug.charCodeAt(end - 1) === 45) {
+    end -= 1;
+  }
+  return slug.slice(start, end);
 }
 
 function formatShiftDuration(startIso: string, endIso: string): string {
@@ -153,7 +162,7 @@ function formatShiftDuration(startIso: string, endIso: string): string {
     return '0m';
   }
   const diffMs = Math.max(0, endMs - startMs);
-  const totalMinutes = Math.round(diffMs / 1000);
+  const totalMinutes = Math.round(diffMs / 60000); // 60,000 ms per minute
   const hours = Math.floor(totalMinutes / 60);
   const mins = totalMinutes % 60;
   return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
@@ -241,7 +250,12 @@ function readShiftSweepHistory(
     accumulateSweepEntry(existing, entry);
     byRun.set(entry.runId, existing);
   }
-  const runIds = [...byRun.keys()].sort();
+  const runIds = [...byRun.keys()]
+    .sort((a, b) => {
+      const aStart = byRun.get(a)?.startedAt ?? '';
+      const bStart = byRun.get(b)?.startedAt ?? '';
+      return aStart.localeCompare(bStart);
+    });
   const sweeps: SweepHistoryEntry[] = runIds.map((id) => byRun.get(id)!);
   const shiftStartedAt = sweeps[0]?.startedAt ?? fallbackStart;
   const shiftEndedAt = sweeps[sweeps.length - 1]?.endedAt ?? fallbackEnd;
@@ -815,16 +829,16 @@ function renderVerifiedSection(records: readonly AlertCheckpointRecord[], target
     ? '<p class="empty-note">No verified patches or pull requests were produced during this shift.</p>'
     : `<div class="cards-grid">${verified.map((r) => renderVerifiedCard(r, targetRepoPath)).join('\n')}</div>`;
 
-  return `<section class="panel" id="${normalizeAnchorSlug('Verified Patches')}">
-  <div class="section-head">
-    <div>
-      <h2><span class="icon-inline">${ICONS.shield}</span> Verified Patches</h2>
-      <p class="section-sub">Fixes verified against target test suites and reachability/quality gates.</p>
-    </div>
-    <span class="pill pill-emerald tabular">${verified.length} verified</span>
-  </div>
-  ${body}
-</section>`;
+  return `< section class="panel" id = "${normalizeAnchorSlug('Verified Patches')}" >
+    <div class="section-head" >
+      <div>
+        < h2 > <span class="icon-inline" > ${ ICONS.shield } </span> Verified Patches</h2 >
+          <p class="section-sub" > Fixes verified against target test suites and reachability / quality gates.</p>
+            </div>
+            < span class="pill pill-emerald tabular" > ${ verified.length } verified </span>
+              </div>
+  ${ body }
+  </section>`;
 }
 
 function renderRefusedCard(record: AlertCheckpointRecord): string {
@@ -862,16 +876,16 @@ function renderRefusedSection(records: readonly AlertCheckpointRecord[]): string
     ? '<p class="empty-note">None — no patches were refused by the deterministic gate during this shift.</p>'
     : `<div class="cards-grid">${refused.map(renderRefusedCard).join('\n')}</div>`;
 
-  return `<section class="panel" id="${normalizeAnchorSlug('Refused Gate')}">
-  <div class="section-head">
-    <div>
-      <h2><span class="icon-inline">${ICONS.alert}</span> Refused by Deterministic Gate &mdash; Human Review Required</h2>
-      <p class="section-sub">Honest autopsies for reachable alerts that failed tests, quality gates, or automated patching.</p>
-    </div>
-    <span class="pill pill-amber tabular">${refused.length} refused</span>
-  </div>
-  ${body}
-</section>`;
+  return `< section class="panel" id = "${normalizeAnchorSlug('Refused Gate')}" >
+    <div class="section-head" >
+      <div>
+        < h2 > <span class="icon-inline" > ${ ICONS.alert } </span> Refused by Deterministic Gate &mdash; Human Review Required</h2 >
+          <p class="section-sub" > Honest autopsies for reachable alerts that failed tests, quality gates, or automated patching.</p>
+            </div>
+            < span class="pill pill-amber tabular" > ${ refused.length } refused </span>
+              </div>
+  ${ body }
+  </section>`;
 }
 
 function getVerdictInfo(record: AlertCheckpointRecord): { label: string; badgeClass: string; filterKey: string } {
@@ -1030,8 +1044,8 @@ function renderTimelineSection(events: readonly TimelineEvent[]): string {
   const milestoneList = milestones.length === 0
     ? '<p class="empty-note">No timeline events recorded in <code>runs/night-shift.jsonl</code>.</p>'
     : `<ul class="milestone-list">${milestones
-        .map((m) => (m.kind === 'trace_group' ? renderTraceGroupMilestone(m) : renderSingleMilestone(m.event)))
-        .join('\n')}</ul>`;
+      .map((m) => (m.kind === 'trace_group' ? renderTraceGroupMilestone(m) : renderSingleMilestone(m.event)))
+      .join('\n')}</ul>`;
 
   return `<section class="panel">
   <div class="section-head">
