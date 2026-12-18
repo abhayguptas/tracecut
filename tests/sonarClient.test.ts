@@ -1,18 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { TracecutConfig } from '../src/config.js';
 import { fetchSonarAlerts, SonarClientError } from '../src/scout/sonarClient.js';
+import { createTestConfig } from './helpers/fixtures.js';
 
-const TEST_CONFIG: TracecutConfig = {
-  targetRepoPath: '/repos/demo',
-  targetRepoGithub: 'acme/demo',
+const TEST_CONFIG = createTestConfig('/repos/demo', {
   sonarToken: 'squ_secret_token',
-  sonarProjectKey: 'acme_demo',
   sonarOrg: 'acme-org',
-  runIntervalMinutes: 30,
   maxTirionRetries: 2,
-  maxPatchesPerSweep: 2,
-  openPrs: false,
-};
+});
 
 describe('sonarClient scout', () => {
   it('fetches paginated issues and security hotspots and normalizes deterministic IDs', async () => {

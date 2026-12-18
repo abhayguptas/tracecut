@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import {
   CommandSubagentRunner,
   createShellSubagentProfile,
@@ -14,18 +12,14 @@ import type { TracecutConfig } from '../config.js';
 import type { NightShiftLogger } from '../logger.js';
 import type { CheckpointStore } from '../state/checkpoint.js';
 import type { PatchAttempt, ReachabilityResult, SecurityAlert } from '../types.js';
+import { runExecFile, type CommandOutput } from '../utils.js';
 
-const execFileAsync = promisify(execFile);
 const TIRION_TIMEOUT_SECONDS = 300;
 const GIT_TIMEOUT_MS = 30_000;
 const NPM_INSTALL_TIMEOUT_MS = 180_000;
 export const TIRION_SUPERVISOR_ID = 'tracecut-tirion-supervisor';
 
-export interface GitCommandOutput {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly exitCode: number;
-}
+export type GitCommandOutput = CommandOutput;
 
 export type GitRunner = (args: readonly string[], cwd: string) => Promise<GitCommandOutput>;
 
@@ -61,39 +55,11 @@ export interface TirionRunOutcome {
 }
 
 async function defaultGitRunner(args: readonly string[], cwd: string): Promise<GitCommandOutput> {
-  try {
-    const { stdout, stderr } = await execFileAsync('git', [...args], {
-      cwd,
-      timeout: GIT_TIMEOUT_MS,
-      maxBuffer: 10 * 1024 * 1024,
-    });
-    return { stdout, stderr, exitCode: 0 };
-  } catch (err: unknown) {
-    const execErr = err as { stdout?: string; stderr?: string; code?: number; message?: string };
-    return {
-      stdout: execErr.stdout ?? '',
-      stderr: execErr.stderr ?? execErr.message ?? String(err),
-      exitCode: typeof execErr.code === 'number' ? execErr.code : 1,
-    };
-  }
+  return runExecFile('git', args, cwd, GIT_TIMEOUT_MS);
 }
 
 async function defaultNpmInstallRunner(cwd: string): Promise<GitCommandOutput> {
-  try {
-    const { stdout, stderr } = await execFileAsync('npm', ['install', '--legacy-peer-deps'], {
-      cwd,
-      timeout: NPM_INSTALL_TIMEOUT_MS,
-      maxBuffer: 10 * 1024 * 1024,
-    });
-    return { stdout, stderr, exitCode: 0 };
-  } catch (err: unknown) {
-    const execErr = err as { stdout?: string; stderr?: string; code?: number; message?: string };
-    return {
-      stdout: execErr.stdout ?? '',
-      stderr: execErr.stderr ?? execErr.message ?? String(err),
-      exitCode: typeof execErr.code === 'number' ? execErr.code : 1,
-    };
-  }
+  return runExecFile('npm', ['install', '--legacy-peer-deps'], cwd, NPM_INSTALL_TIMEOUT_MS);
 }
 
 function trimEdgeDashes(value: string): string {

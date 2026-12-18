@@ -24,7 +24,7 @@ import type {
 
 const DEFAULT_CHECKPOINT_PATH = resolve(process.cwd(), 'state', 'run-state.json');
 
-const PIPELINE_STEP_ORDER: readonly PipelineStep[] = [
+const PIPELINE_STEP_VALUES = [
   'initialized',
   'scout_npm_audit',
   'scout_sonarqube',
@@ -34,7 +34,9 @@ const PIPELINE_STEP_ORDER: readonly PipelineStep[] = [
   'open_prs',
   'generate_report',
   'completed',
-];
+] as const satisfies readonly PipelineStep[];
+
+const PIPELINE_STEP_ORDER: readonly PipelineStep[] = PIPELINE_STEP_VALUES;
 
 const ALLOWED_TRANSITIONS: Readonly<Record<AlertStatus, readonly AlertStatus[]>> = {
   discovered: ['unreachable', 'reachable'],
@@ -125,17 +127,7 @@ const checkpointStateSchema = z.object({
   targetRepoGithub: z.string().min(1),
   startedAt: z.string(),
   updatedAt: z.string(),
-  lastCompletedStep: z.enum([
-    'initialized',
-    'scout_npm_audit',
-    'scout_sonarqube',
-    'trace_reachability',
-    'patch_alerts',
-    'verify_gate',
-    'open_prs',
-    'generate_report',
-    'completed',
-  ]),
+  lastCompletedStep: z.enum(PIPELINE_STEP_VALUES),
   crashRecoveryCount: z.number().int().nonnegative(),
   alerts: z.record(z.string(), alertRecordSchema),
 });
@@ -383,39 +375,31 @@ export class CheckpointStore {
     nextStatus: AlertStatus,
     details: TransitionDetails = {},
   ): AlertCheckpointRecord {
-    const current = this.getState();
-    const existing = current.alerts[alertId];
-    if (existing === undefined) {
-      throw new AlertNotFoundError(alertId);
-    }
-
-    validateTransition(alertId, existing.status, nextStatus);
-    const now = new Date().toISOString();
-    const updatedRecord = mergeRecordDetails(existing, nextStatus, details, now);
-
-    this.state = {
-      ...current,
-      updatedAt: now,
-      alerts: { ...current.alerts, [alertId]: updatedRecord },
-    };
-    this.persist();
-    return updatedRecord;
+    return this.updateAlertRecord(alertId, (existing, now) => {
+      validateTransition(alertId, existing.status, nextStatus);
+      return mergeRecordDetails(existing, nextStatus, details, now);
+    });
   }
 
   recordPatchAttempt(alertId: string, attempt: PatchAttempt): AlertCheckpointRecord {
+    return this.updateAlertRecord(alertId, (existing, now) => ({
+      ...existing,
+      patchAttempts: [...existing.patchAttempts, attempt],
+      updatedAt: now,
+    }));
+  }
+
+  private updateAlertRecord(
+    alertId: string,
+    updater: (existing: AlertCheckpointRecord, now: string) => AlertCheckpointRecord,
+  ): AlertCheckpointRecord {
     const current = this.getState();
     const existing = current.alerts[alertId];
     if (existing === undefined) {
       throw new AlertNotFoundError(alertId);
     }
-
     const now = new Date().toISOString();
-    const updatedRecord: AlertCheckpointRecord = {
-      ...existing,
-      patchAttempts: [...existing.patchAttempts, attempt],
-      updatedAt: now,
-    };
-
+    const updatedRecord = updater(existing, now);
     this.state = {
       ...current,
       updatedAt: now,

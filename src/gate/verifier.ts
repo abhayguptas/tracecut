@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import type { TracecutConfig } from '../config.js';
 import type { NightShiftLogger } from '../logger.js';
 import { runNpmAudit, type AuditCommandRunner } from '../scout/npmAudit.js';
@@ -9,17 +7,13 @@ import type { FetchLike } from '../scout/sonarClient.js';
 import type { CheckpointStore } from '../state/checkpoint.js';
 import { analyzeReachabilityBatch } from '../tracer/reachability.js';
 import type { ReachabilityResult, SecurityAlert } from '../types.js';
+import { runExecFile, trimTrailingSlashes, type CommandOutput } from '../utils.js';
 import { removeWorktree, type GitRunner } from '../workers/tirionRunner.js';
 
-const execFileAsync = promisify(execFile);
 const DEFAULT_SONAR_BASE_URL = 'https://sonarcloud.io';
 const TEST_TIMEOUT_MS = 180_000;
 
-export interface ProcessResult {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly exitCode: number;
-}
+export type ProcessResult = CommandOutput;
 
 export type ExecCommandFn = (
   command: string,
@@ -51,21 +45,7 @@ async function defaultExecCommand(
   args: readonly string[],
   cwd: string,
 ): Promise<ProcessResult> {
-  try {
-    const { stdout, stderr } = await execFileAsync(command, [...args], {
-      cwd,
-      timeout: TEST_TIMEOUT_MS,
-      maxBuffer: 10 * 1024 * 1024,
-    });
-    return { stdout, stderr, exitCode: 0 };
-  } catch (err: unknown) {
-    const execErr = err as { stdout?: string; stderr?: string; code?: number; message?: string };
-    return {
-      stdout: execErr.stdout ?? '',
-      stderr: execErr.stderr ?? execErr.message ?? String(err),
-      exitCode: typeof execErr.code === 'number' ? execErr.code : 1,
-    };
-  }
+  return runExecFile(command, args, cwd, TEST_TIMEOUT_MS);
 }
 
 async function runTargetTests(
@@ -320,14 +300,6 @@ export async function ensurePrForVerifiedAlert(
   );
   checkpoint.transitionAlert(alert.id, 'pr_opened', { prUrl });
   return prUrl;
-}
-
-function trimTrailingSlashes(url: string): string {
-  let end = url.length;
-  while (end > 0 && url.charCodeAt(end - 1) === 47) {
-    end -= 1;
-  }
-  return url.slice(0, end);
 }
 
 /**

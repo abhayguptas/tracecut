@@ -1093,71 +1093,57 @@ const DASHBOARD_JS = `
     printBtn.addEventListener('click', function () { window.print(); });
   }
 
-  var matrixSearch = document.getElementById('matrix-search');
-  var matrixFilters = document.getElementById('matrix-filters');
-  var activeMatrixFilter = 'all';
-  function filterMatrix() {
-    var q = (matrixSearch && matrixSearch.value ? matrixSearch.value : '').trim().toLowerCase();
-    var rows = document.querySelectorAll('#matrix-tbody .matrix-row');
-    for (var i = 0; i < rows.length; i += 1) {
-      var row = rows[i];
-      var verdict = row.getAttribute('data-verdict') || '';
-      var source = row.getAttribute('data-source') || '';
-      var hay = row.getAttribute('data-search') || '';
-      var matchesFilter =
-        activeMatrixFilter === 'all' ||
-        activeMatrixFilter === verdict ||
-        activeMatrixFilter === source;
-      var matchesSearch = !q || hay.indexOf(q) !== -1;
-      row.style.display = matchesFilter && matchesSearch ? '' : 'none';
-    }
-  }
-  if (matrixSearch) {
-    matrixSearch.addEventListener('input', filterMatrix);
-  }
-  if (matrixFilters) {
-    matrixFilters.addEventListener('click', function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest('.filter-pill') : null;
-      if (!btn) return;
-      activeMatrixFilter = btn.getAttribute('data-filter') || 'all';
-      var buttons = matrixFilters.querySelectorAll('.filter-pill');
-      for (var i = 0; i < buttons.length; i += 1) {
-        buttons[i].classList.toggle('is-active', buttons[i] === btn);
+  function bindFilterableList(cfg) {
+    var searchEl = document.getElementById(cfg.searchId);
+    var filterBar = document.getElementById(cfg.filterBarId);
+    var activeValue = cfg.initialValue;
+    function applyFilter() {
+      var q = (searchEl && searchEl.value ? searchEl.value : '').trim().toLowerCase();
+      var rows = document.querySelectorAll(cfg.rowSelector);
+      for (var i = 0; i < rows.length; i += 1) {
+        var row = rows[i];
+        var hay = row.getAttribute('data-search') || '';
+        var matchesFilter = cfg.matchesFilter(row, activeValue);
+        var matchesSearch = !q || hay.indexOf(q) !== -1;
+        row.style.display = matchesFilter && matchesSearch ? '' : 'none';
       }
-      filterMatrix();
-    });
+    }
+    if (searchEl) searchEl.addEventListener('input', applyFilter);
+    if (filterBar) {
+      filterBar.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('.filter-pill') : null;
+        if (!btn) return;
+        activeValue = btn.getAttribute(cfg.attrName) || cfg.initialValue;
+        var buttons = filterBar.querySelectorAll('.filter-pill');
+        for (var i = 0; i < buttons.length; i += 1) {
+          buttons[i].classList.toggle('is-active', buttons[i] === btn);
+        }
+        applyFilter();
+      });
+    }
   }
 
-  var rawSearch = document.getElementById('raw-log-search');
-  var rawFilters = document.getElementById('raw-level-filters');
-  var activeRawLevel = 'ALL';
-  function filterRawLogs() {
-    var q = (rawSearch && rawSearch.value ? rawSearch.value : '').trim().toLowerCase();
-    var rows = document.querySelectorAll('#raw-log-list .raw-log-row');
-    for (var i = 0; i < rows.length; i += 1) {
-      var row = rows[i];
-      var lvl = row.getAttribute('data-level') || '';
-      var hay = row.getAttribute('data-search') || '';
-      var matchesLevel = activeRawLevel === 'ALL' || lvl === activeRawLevel;
-      var matchesSearch = !q || hay.indexOf(q) !== -1;
-      row.style.display = matchesLevel && matchesSearch ? '' : 'none';
+  bindFilterableList({
+    searchId: 'matrix-search',
+    filterBarId: 'matrix-filters',
+    rowSelector: '#matrix-tbody .matrix-row',
+    attrName: 'data-filter',
+    initialValue: 'all',
+    matchesFilter: function (row, value) {
+      return value === 'all' || value === (row.getAttribute('data-verdict') || '') || value === (row.getAttribute('data-source') || '');
     }
-  }
-  if (rawSearch) {
-    rawSearch.addEventListener('input', filterRawLogs);
-  }
-  if (rawFilters) {
-    rawFilters.addEventListener('click', function (ev) {
-      var btn = ev.target && ev.target.closest ? ev.target.closest('.filter-pill') : null;
-      if (!btn) return;
-      activeRawLevel = btn.getAttribute('data-level') || 'ALL';
-      var buttons = rawFilters.querySelectorAll('.filter-pill');
-      for (var i = 0; i < buttons.length; i += 1) {
-        buttons[i].classList.toggle('is-active', buttons[i] === btn);
-      }
-      filterRawLogs();
-    });
-  }
+  });
+
+  bindFilterableList({
+    searchId: 'raw-log-search',
+    filterBarId: 'raw-level-filters',
+    rowSelector: '#raw-log-list .raw-log-row',
+    attrName: 'data-level',
+    initialValue: 'ALL',
+    matchesFilter: function (row, value) {
+      return value === 'ALL' || value === (row.getAttribute('data-level') || '');
+    }
+  });
 })();
 `;
 

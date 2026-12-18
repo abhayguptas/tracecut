@@ -2,23 +2,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { TracecutConfig } from '../src/config.js';
+import { createTestConfig } from './helpers/fixtures.js';
 import { createLogger } from '../src/logger.js';
 import { generateMorningReport } from '../src/report/morningReport.js';
 import type { CheckpointState } from '../src/types.js';
 
 function makeConfig(repoPath: string): TracecutConfig {
-  return {
-    targetRepoPath: repoPath,
-    targetRepoGithub: 'acme/demo',
-    sonarToken: 'tok',
-    sonarProjectKey: 'acme_demo',
-    sonarOrg: 'acme',
-    runIntervalMinutes: 30,
-    maxTirionRetries: 2,
-    maxPatchesPerSweep: 2,
-    openPrs: true,
-  };
+  return createTestConfig(repoPath, { maxTirionRetries: 2, openPrs: true });
 }
 
 function makeSampleState(repoPath: string): CheckpointState {

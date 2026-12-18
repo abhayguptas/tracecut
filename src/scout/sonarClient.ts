@@ -1,5 +1,6 @@
 import type { TracecutConfig } from '../config.js';
 import type { AlertSeverity, SecurityAlert } from '../types.js';
+import { trimTrailingSlashes } from '../utils.js';
 
 const DEFAULT_SONAR_BASE_URL = 'https://sonarcloud.io';
 const PAGE_SIZE = 100;
@@ -212,14 +213,6 @@ function buildHotspotsUrl(
     p: String(page),
   });
   return `${baseUrl}/api/hotspots/search?${params.toString()}`;
-}
-
-function trimTrailingSlashes(url: string): string {
-  let end = url.length;
-  while (end > 0 && url.charCodeAt(end - 1) === 47) {
-    end -= 1;
-  }
-  return url.slice(0, end);
 }
 
 /**
