@@ -47,6 +47,34 @@ interface SingleEventMilestone {
 
 type TimelineMilestone = TraceGroupMilestone | SingleEventMilestone;
 
+interface SweepHistoryEntry {
+  readonly runId: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly reachableCount: number;
+  readonly unreachableCount: number;
+  readonly prCount: number;
+  readonly refusedCount: number;
+  readonly recoveries: number;
+}
+
+interface ShiftHistorySummary {
+  readonly shiftStartedAt: string;
+  readonly shiftEndedAt: string;
+  readonly sweeps: readonly SweepHistoryEntry[];
+  readonly totalPrEvents: number;
+  readonly totalRefusedEvents: number;
+  readonly totalRecoveries: number;
+}
+
+const ICONS = {
+  doc: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>',
+  alert: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  layers: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+  clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+} as const;
+
 const KNOWN_LIMITATIONS: readonly string[] = [
   'Dynamic `require(variable)`, `eval()`, and reflection-based imports cannot be resolved statically by the TypeScript Compiler API.',
   'Reachability analysis currently targets TypeScript/JavaScript source graphs; polyglot monorepos (Python/Go/Rust services) are outside tracer scope.',
@@ -56,12 +84,8 @@ const KNOWN_LIMITATIONS: readonly string[] = [
 
 const FALLBACK_LOGO_SVG = [
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Tracecut">',
-  '  <rect x="2" y="2" width="124" height="124" rx="28" fill="#11151E" stroke="#1F2633" stroke-width="2" />',
-  '  <path d="M28 40 H54 L52 46 H28 Z" fill="#475569" />',
-  '  <path d="M28 84 H44 L42 90 H28 Z" fill="#475569" />',
-  '  <line x1="60" y1="30" x2="46" y2="96" stroke="#22D3EE" stroke-width="3" stroke-linecap="round" />',
-  '  <path d="M28 63 H60" fill="none" stroke="#E6EDF3" stroke-width="8" stroke-linecap="round" />',
-  '  <path d="M60 63 L73 77 L99 42" fill="none" stroke="#10B981" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />',
+  '  <rect x="2" y="2" width="124" height="124" rx="28" fill="#0E131B" stroke="#252F40" stroke-width="2" />',
+  '  <path d="M32 35 H96 L91 48 H70.5 V95 H57.5 V48 H32 Z" fill="#F8FAFC" />',
   '</svg>',
 ].join('\n');
 
@@ -116,6 +140,119 @@ function formatUtcTime(timestamp: string): string {
 
 function shortenRunId(runId: string): string {
   return runId.length > 12 ? runId.slice(0, 8) : runId;
+}
+
+function normalizeAnchorSlug(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+function formatShiftDuration(startIso: string, endIso: string): string {
+  const startMs = new Date(startIso).getTime();
+  const endMs = new Date(endIso).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+    return '0m';
+  }
+  const diffMs = Math.max(0, endMs - startMs);
+  const totalMinutes = Math.round(diffMs / 1000);
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+}
+
+function parseJsonlLineSafe(line: string): Partial<StructuredLogEntry> | undefined {
+  const trimmed = line.trim();
+  if (!trimmed) return undefined;
+  try {
+    return JSON.parse(trimmed) as Partial<StructuredLogEntry>;
+  } catch {
+    return undefined;
+  }
+}
+
+function accumulateSweepEntry(
+  bucket: {
+    runId: string;
+    startedAt: string;
+    endedAt: string;
+    reachableCount: number;
+    unreachableCount: number;
+    prCount: number;
+    refusedCount: number;
+    recoveries: number;
+  },
+  entry: Partial<StructuredLogEntry>,
+): void {
+  const ts = String(entry.timestamp ?? '');
+  if (ts && ts < bucket.startedAt) bucket.startedAt = ts;
+  if (ts && ts > bucket.endedAt) bucket.endedAt = ts;
+  const msg = String(entry.message ?? '');
+  if (msg === 'TracerAgent completed reachability analysis') {
+    bucket.reachableCount = Number(entry.context?.reachableCount ?? bucket.reachableCount);
+    bucket.unreachableCount = Number(entry.context?.unreachableCount ?? bucket.unreachableCount);
+  } else if (msg === 'Opened verified security PR') {
+    bucket.prCount += 1;
+  } else if (msg === 'Alert patch refused by deterministic gate') {
+    bucket.refusedCount += 1;
+  } else if (/process restarted|resuming from/i.test(msg)) {
+    bucket.recoveries += 1;
+  }
+}
+
+function readShiftSweepHistory(
+  jsonlPath: string,
+  fallbackStart: string,
+  fallbackEnd: string,
+): ShiftHistorySummary {
+  if (!existsSync(jsonlPath)) {
+    return {
+      shiftStartedAt: fallbackStart,
+      shiftEndedAt: fallbackEnd,
+      sweeps: [],
+      totalPrEvents: 0,
+      totalRefusedEvents: 0,
+      totalRecoveries: 0,
+    };
+  }
+  const byRun = new Map<string, {
+    runId: string;
+    startedAt: string;
+    endedAt: string;
+    reachableCount: number;
+    unreachableCount: number;
+    prCount: number;
+    refusedCount: number;
+    recoveries: number;
+  }>();
+  const lines = readFileSync(jsonlPath, 'utf8').split('\n');
+  for (const line of lines) {
+    const entry = parseJsonlLineSafe(line);
+    if (!entry?.runId) continue;
+    const ts = String(entry.timestamp ?? fallbackStart);
+    const existing = byRun.get(entry.runId) ?? {
+      runId: entry.runId,
+      startedAt: ts,
+      endedAt: ts,
+      reachableCount: 0,
+      unreachableCount: 0,
+      prCount: 0,
+      refusedCount: 0,
+      recoveries: 0,
+    };
+    accumulateSweepEntry(existing, entry);
+    byRun.set(entry.runId, existing);
+  }
+  const runIds = [...byRun.keys()].sort();
+  const sweeps: SweepHistoryEntry[] = runIds.map((id) => byRun.get(id)!);
+  const shiftStartedAt = sweeps[0]?.startedAt ?? fallbackStart;
+  const shiftEndedAt = sweeps[sweeps.length - 1]?.endedAt ?? fallbackEnd;
+  return {
+    shiftStartedAt,
+    shiftEndedAt,
+    sweeps,
+    totalPrEvents: sweeps.reduce((acc, s) => acc + s.prCount, 0),
+    totalRefusedEvents: sweeps.reduce((acc, s) => acc + s.refusedCount, 0),
+    totalRecoveries: sweeps.reduce((acc, s) => acc + s.recoveries, 0),
+  };
 }
 
 function computeReportTotals(state: CheckpointState): MorningReportTotals {
@@ -420,10 +557,158 @@ function renderNavbar(summary: MorningReportSummary, logoSvg: string): string {
     </button>
     <span class="nav-pill"><span class="pill-label">Noise Cut</span> <strong class="tabular">${summary.totals.noiseReductionPercent}%</strong></span>
     <span class="nav-pill"><span class="pill-label">Recoveries</span> <strong class="tabular">${summary.crashRecoveryCount}</strong></span>
+    <button type="button" class="action-btn" id="briefing-toggle" aria-label="Toggle document view">Briefing Mode</button>
     <button type="button" class="action-btn" id="theme-toggle" aria-label="Toggle theme">Light Theme</button>
     <button type="button" class="action-btn action-primary" id="print-report">Print / Save PDF</button>
   </div>
 </header>`;
+}
+
+function renderHandoverMemo(
+  summary: MorningReportSummary,
+  provenReachable: number,
+  shift: ShiftHistorySummary,
+): string {
+  const durationLabel = formatShiftDuration(shift.shiftStartedAt, shift.shiftEndedAt);
+  const sweepCount = Math.max(1, shift.sweeps.length);
+  const verifiedNow = summary.totals.verified + summary.totals.prOpened;
+  const prHighlight = verifiedNow > 0
+    ? `${verifiedNow} verified fix(es) passed tests and reachability/Sonar checks.`
+    : 'No automated patches cleared the deterministic gate on this sweep.';
+  const refusalHighlight = summary.totals.refused > 0
+    ? `${summary.totals.refused} reachable alert(s) were stopped at the gate with full autopsy notes for your review.`
+    : 'Zero reachable alerts were refused.';
+
+  return `<section class="panel memo-panel" id="${normalizeAnchorSlug('Morning Handover Memo')}">
+  <div class="memo-header">
+    <div class="memo-title-row">
+      <span class="icon-chip">${ICONS.doc}</span>
+      <div>
+        <div class="eyebrow">Executive Morning Handover &middot; Shift Span ${escapeHtml(durationLabel)}</div>
+        <h1 class="memo-heading">Good morning. Here is what Tracecut verified while you were away.</h1>
+      </div>
+    </div>
+    <span class="pill pill-cyan tabular">${sweepCount} sweep(s) logged</span>
+  </div>
+  <p class="memo-prose">
+    Auditing <code>${escapeHtml(summary.targetRepoGithub)}</code>: Tracecut scanned
+    <strong class="tabular">${summary.totals.discovered}</strong> alerts, silenced
+    <strong class="tabular">${summary.totals.unreachable}</strong> unreachable findings
+    (<strong class="tabular">${summary.totals.noiseReductionPercent}%</strong> noise cut), and proved
+    <strong class="tabular">${provenReachable}</strong> reachable along static AST call paths.
+    ${escapeHtml(prHighlight)} ${escapeHtml(refusalHighlight)}
+  </p>
+</section>`;
+}
+
+function renderDonutChartSvg(
+  verified: number,
+  refused: number,
+  queued: number,
+  silenced: number,
+  noiseReductionPercent: number,
+): string {
+  const total = Math.max(1, verified + refused + queued + silenced);
+  const radius = 40;
+  const circ = 2 * Math.PI * radius;
+  const segments = [
+    { label: 'Verified', count: verified, color: 'var(--emerald)' },
+    { label: 'Refused', count: refused, color: 'var(--amber)' },
+    { label: 'Queued', count: queued, color: 'var(--cyan)' },
+    { label: 'Silenced', count: silenced, color: 'var(--subtle)' },
+  ];
+  let offset = 0;
+  const circles = segments.map((seg) => {
+    const dash = (seg.count / total) * circ;
+    const strokeDasharray = `${dash.toFixed(2)} ${circ.toFixed(2)}`;
+    const strokeDashoffset = (-offset).toFixed(2);
+    offset += dash;
+    return `<circle cx="54" cy="54" r="${radius}" fill="none" stroke="${seg.color}" stroke-width="12" stroke-dasharray="${strokeDasharray}" stroke-dashoffset="${strokeDashoffset}" transform="rotate(-90 54 54)" />`;
+  });
+
+  return `<div class="donut-wrap">
+  <svg width="108" height="108" viewBox="0 0 108 108" role="img" aria-label="Signal to noise distribution">
+    <circle cx="54" cy="54" r="${radius}" fill="none" stroke="var(--border)" stroke-width="12" />
+    ${circles.join('\n    ')}
+    <text x="54" y="51" text-anchor="middle" class="donut-pct">${noiseReductionPercent}%</text>
+    <text x="54" y="65" text-anchor="middle" class="donut-sub">NOISE CUT</text>
+  </svg>
+  <ul class="donut-legend">
+    ${segments.map((s) => `<li><span class="dot" style="background:${s.color}" aria-hidden="true"></span>${escapeHtml(s.label)} <strong class="tabular">${s.count}</strong></li>`).join('')}
+  </ul>
+</div>`;
+}
+
+function renderSeverityBreakdown(records: readonly AlertCheckpointRecord[]): string {
+  const levels: readonly SecurityAlert['severity'][] = ['critical', 'high', 'medium', 'low'];
+  const maxCount = Math.max(
+    1,
+    ...levels.map((sev) => records.filter((r) => r.alert.severity === sev).length),
+  );
+  const rows = levels.map((sev) => {
+    const matching = records.filter((r) => r.alert.severity === sev);
+    const total = matching.length;
+    const reachable = matching.filter((r) => r.status !== 'unreachable').length;
+    const totalPct = Math.round((total / maxCount) * 100);
+    const reachPct = Math.round((reachable / maxCount) * 100);
+    return `<div class="sev-row">
+  <div class="sev-meta"><span class="sev-name">${sev.toUpperCase()}</span><span class="tabular muted">${reachable}/${total} reachable</span></div>
+  <div class="sev-track">
+    <div class="sev-total" style="width:${totalPct}%"></div>
+    <div class="sev-reach" style="width:${reachPct}%"></div>
+  </div>
+</div>`;
+  });
+  return `<div class="sev-chart">${rows.join('')}</div>`;
+}
+
+function renderSweepSparkline(shift: ShiftHistorySummary): string {
+  const sweeps = shift.sweeps.slice(-18);
+  if (sweeps.length === 0) {
+    return '<p class="empty-note">Single-run snapshot (no multi-sweep history recorded yet).</p>';
+  }
+  const bars = sweeps.map((sweep, idx) => {
+    const x = 6 + idx * 14;
+    const hasPr = sweep.prCount > 0;
+    const barColor = hasPr ? 'var(--emerald)' : 'var(--amber)';
+    const barHeight = hasPr ? 36 : 22;
+    const y = 46 - barHeight;
+    return `<rect x="${x}" y="${y}" width="9" height="${barHeight}" rx="2.5" fill="${barColor}"><title>${escapeHtml(formatUtcTime(sweep.startedAt))} (${escapeHtml(shortenRunId(sweep.runId))}): ${sweep.prCount} PR, ${sweep.refusedCount} refused</title></rect>`;
+  });
+  const width = Math.max(120, sweeps.length * 14 + 10);
+  const ledgerRows = sweeps
+    .map((s) => `<tr><td><code>${escapeHtml(shortenRunId(s.runId))}</code></td><td class="tabular">${escapeHtml(formatUtcTime(s.startedAt))}</td><td class="tabular">${s.reachableCount}/${s.reachableCount + s.unreachableCount}</td><td class="tabular">${s.prCount}</td><td class="tabular">${s.refusedCount}</td></tr>`)
+    .join('');
+
+  return `<svg class="sparkline-svg" viewBox="0 0 ${width} 52" role="img" aria-label="Overnight sweeps activity">${bars.join('')}</svg>
+  <details class="trace-details">
+    <summary>Inspect ${shift.sweeps.length} overnight sweep(s)</summary>
+    <div class="table-wrap"><table class="matrix-table"><thead><tr><th>Run</th><th>Started</th><th>Reachable</th><th>PRs</th><th>Refused</th></tr></thead><tbody>${ledgerRows}</tbody></table></div>
+  </details>`;
+}
+
+function renderAnalyticsStrip(
+  summary: MorningReportSummary,
+  records: readonly AlertCheckpointRecord[],
+  provenReachable: number,
+  shift: ShiftHistorySummary,
+): string {
+  const verified = summary.totals.verified + summary.totals.prOpened;
+  const queued = Math.max(0, provenReachable - verified - summary.totals.refused);
+  return `<section class="analytics-grid" id="${normalizeAnchorSlug('Telemetry Analytics')}">
+  <article class="panel chart-card">
+    <div class="chart-title"><span class="icon-chip">${ICONS.layers}</span> Triage Signal Ratio</div>
+    ${renderDonutChartSvg(verified, summary.totals.refused, queued, summary.totals.unreachable, summary.totals.noiseReductionPercent)}
+  </article>
+  <article class="panel chart-card">
+    <div class="chart-title"><span class="icon-chip">${ICONS.alert}</span> Severity: Total vs. Reachable</div>
+    ${renderSeverityBreakdown(records)}
+  </article>
+  <article class="panel chart-card">
+    <div class="chart-title"><span class="icon-chip">${ICONS.clock}</span> Overnight Sweep Cadence</div>
+    ${renderSweepSparkline(shift)}
+  </article>
+</section>`;
 }
 
 function renderFunnelBar(summary: MorningReportSummary, provenReachable: number): string {
@@ -530,10 +815,10 @@ function renderVerifiedSection(records: readonly AlertCheckpointRecord[], target
     ? '<p class="empty-note">No verified patches or pull requests were produced during this shift.</p>'
     : `<div class="cards-grid">${verified.map((r) => renderVerifiedCard(r, targetRepoPath)).join('\n')}</div>`;
 
-  return `<section class="panel">
+  return `<section class="panel" id="${normalizeAnchorSlug('Verified Patches')}">
   <div class="section-head">
     <div>
-      <h2>Verified Patches</h2>
+      <h2><span class="icon-inline">${ICONS.shield}</span> Verified Patches</h2>
       <p class="section-sub">Fixes verified against target test suites and reachability/quality gates.</p>
     </div>
     <span class="pill pill-emerald tabular">${verified.length} verified</span>
@@ -577,10 +862,10 @@ function renderRefusedSection(records: readonly AlertCheckpointRecord[]): string
     ? '<p class="empty-note">None — no patches were refused by the deterministic gate during this shift.</p>'
     : `<div class="cards-grid">${refused.map(renderRefusedCard).join('\n')}</div>`;
 
-  return `<section class="panel">
+  return `<section class="panel" id="${normalizeAnchorSlug('Refused Gate')}">
   <div class="section-head">
     <div>
-      <h2>Refused by Deterministic Gate &mdash; Human Review Required</h2>
+      <h2><span class="icon-inline">${ICONS.alert}</span> Refused by Deterministic Gate &mdash; Human Review Required</h2>
       <p class="section-sub">Honest autopsies for reachable alerts that failed tests, quality gates, or automated patching.</p>
     </div>
     <span class="pill pill-amber tabular">${refused.length} refused</span>
@@ -808,6 +1093,9 @@ const DASHBOARD_CSS = `
   --slate-bg: rgba(100, 116, 139, 0.1);
   --slate-bd: rgba(100, 116, 139, 0.24);
 }
+[data-view="briefing"] body { font-family: Georgia, "Times New Roman", serif; }
+[data-view="briefing"] .shell { max-width: 860px; }
+[data-view="briefing"] .memo-panel { border-left: 3px solid var(--emerald); }
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -1045,6 +1333,40 @@ h2 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
 .raw-comp { color: var(--muted); margin-right: 0.35rem; }
 .limits-list { margin: 0.45rem 0 0; padding-left: 1.2rem; font-size: 0.82rem; color: var(--muted); }
 .limits-list li { margin-bottom: 0.3rem; }
+.memo-panel { border-top: 2px solid var(--emerald); }
+.memo-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.memo-title-row { display: flex; align-items: flex-start; gap: 0.65rem; }
+.memo-heading { margin: 0; font-size: 1.22rem; font-weight: 600; letter-spacing: -0.015em; }
+.memo-prose { margin: 0.75rem 0 0; font-size: 0.9rem; color: var(--muted); line-height: 1.65; }
+.memo-prose strong { color: var(--fg); }
+.icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--cyan);
+  flex-shrink: 0;
+}
+.icon-inline { display: inline-flex; vertical-align: text-bottom; margin-right: 0.35rem; color: var(--cyan); }
+.analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.chart-card { display: grid; gap: 0.75rem; align-content: start; }
+.chart-title { display: flex; align-items: center; gap: 0.5rem; font-size: 0.86rem; font-weight: 600; }
+.donut-wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.donut-pct { font-size: 17px; font-weight: 700; fill: var(--fg); }
+.donut-sub { font-size: 7.5px; letter-spacing: 0.08em; fill: var(--muted); }
+.donut-legend { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; font-size: 0.79rem; color: var(--muted); }
+.donut-legend li { display: flex; align-items: center; gap: 0.4rem; }
+.sev-chart { display: grid; gap: 0.6rem; }
+.sev-meta { display: flex; justify-content: space-between; font-size: 0.76rem; margin-bottom: 0.22rem; }
+.sev-name { font-weight: 700; letter-spacing: 0.04em; }
+.sev-track { position: relative; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.sev-total { position: absolute; inset: 0 auto 0 0; background: var(--subtle); opacity: 0.35; }
+.sev-reach { position: absolute; inset: 0 auto 0 0; background: var(--cyan); }
+.sparkline-svg { width: 100%; height: 52px; display: block; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.25rem; }
 @media print {
   body { background: #FFFFFF; color: #0F172A; }
   .navbar { position: static; background: #FFFFFF; border-bottom: 1px solid #CBD5E1; }
@@ -1096,6 +1418,20 @@ const DASHBOARD_JS = `
   var printBtn = document.getElementById('print-report');
   if (printBtn) {
     printBtn.addEventListener('click', function () { window.print(); });
+  }
+
+  var briefingBtn = document.getElementById('briefing-toggle');
+  if (briefingBtn) {
+    briefingBtn.addEventListener('click', function () {
+      var isBriefing = root.getAttribute('data-view') === 'briefing';
+      if (isBriefing) {
+        root.removeAttribute('data-view');
+        briefingBtn.textContent = 'Briefing Mode';
+      } else {
+        root.setAttribute('data-view', 'briefing');
+        briefingBtn.textContent = 'Console Mode';
+      }
+    });
   }
 
   function bindFilterableList(cfg) {
@@ -1157,6 +1493,7 @@ function renderHtmlReport(
   records: readonly AlertCheckpointRecord[],
   provenReachable: number,
   timeline: readonly TimelineEvent[],
+  shift: ShiftHistorySummary,
 ): string {
   const logoSvg = readBrandLogoSvg();
   const faviconHref = buildFaviconDataUri(logoSvg);
@@ -1174,7 +1511,9 @@ function renderHtmlReport(
 <body>
 ${renderNavbar(summary, logoSvg)}
 <main class="shell">
+  ${renderHandoverMemo(summary, provenReachable, shift)}
   ${renderHeroAndKpis(summary, provenReachable)}
+  ${renderAnalyticsStrip(summary, records, provenReachable, shift)}
   ${renderVerifiedSection(records, summary.targetRepoPath)}
   ${renderRefusedSection(records)}
   ${renderReachabilityMatrixSection(records)}
@@ -1225,10 +1564,12 @@ export async function generateMorningReport(
   const totals = computeReportTotals(state);
   const provenReachable = countProvenReachable(records);
   const timeline = readTimelineEvents(jsonlPath, state.runId);
+  const generatedAt = options.now?.() ?? new Date().toISOString();
+  const shift = readShiftSweepHistory(jsonlPath, state.startedAt, generatedAt);
 
   const summary: MorningReportSummary = {
     runId: state.runId,
-    generatedAt: options.now?.() ?? new Date().toISOString(),
+    generatedAt,
     startedAt: state.startedAt,
     targetRepoPath: state.targetRepoPath,
     targetRepoGithub: state.targetRepoGithub,
@@ -1242,7 +1583,7 @@ export async function generateMorningReport(
 
   mkdirSync(dirname(htmlReportPath), { recursive: true });
   mkdirSync(dirname(markdownReportPath), { recursive: true });
-  writeFileSync(htmlReportPath, renderHtmlReport(summary, records, provenReachable, timeline), 'utf8');
+  writeFileSync(htmlReportPath, renderHtmlReport(summary, records, provenReachable, timeline, shift), 'utf8');
   writeFileSync(markdownReportPath, renderMarkdownReport(summary, provenReachable, timeline), 'utf8');
 
   const webhook = options.webhookUrl ?? config.webhookUrl;

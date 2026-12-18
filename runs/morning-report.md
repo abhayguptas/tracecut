@@ -4,8 +4,8 @@
 
 - **Repository**: `abhayguptas/microservice-boilerplate` (`/Users/abhayporwals/Desktop/nighthack/untitled-folder/microservice-boilerplate`)
 - **Run ID**: `10d555e3-cfe3-4298-ab33-71e059073c5e`
-- **Shift Window**: `2026-12-18T16:49:16.985Z` -> `2026-12-18T16:54:17.540Z`
-- **Crash Recoveries**: 0 (last step: `open_prs`)
+- **Shift Window**: `2026-12-18T16:49:16.985Z` -> `2026-12-18T17:07:48.157Z`
+- **Crash Recoveries**: 0 (last step: `completed`)
 - **Noise Reduction**: 41%
 
 ## Shift Timeline
@@ -24,6 +24,7 @@
 - `2026-12-18T16:54:10.292Z` `[INFO]` (gatekeeper): Existing PR already open for branch; skipping duplicate creation
 - `2026-12-18T16:54:10.302Z` `[INFO]` (gatekeeper): Opened verified security PR
 - `2026-12-18T16:54:17.509Z` `[WARN]` (gatekeeper): Alert patch refused by deterministic gate
+- `2026-12-18T16:54:18.655Z` `[INFO]` (cli): Tracecut sweep finished
 
 ## Verified Fixes & Pull Requests
 | Alert ID | Severity | Status | PR / Branch | Proof Path |
