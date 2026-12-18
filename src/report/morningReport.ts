@@ -248,8 +248,13 @@ function renderMarkdownTimeline(events: readonly TimelineEvent[]): string {
   if (events.length === 0) {
     return '_No timeline events recorded in `runs/night-shift.jsonl`._';
   }
-  return events
-    .map((ev) => {
+  return buildTimelineMilestones(events)
+    .map((milestone) => {
+      if (milestone.kind === 'trace_group') {
+        const total = milestone.events.length;
+        return `- \`${milestone.timestamp}\` \`[INFO]\` (tracer): TracerAgent analyzed ${total} alert(s) — ${milestone.reachableCount} reachable, ${milestone.silencedCount} silenced`;
+      }
+      const ev = milestone.event;
       const badge = ev.isCrashRecovery ? ' **[CRASH + RESUME]**' : '';
       return `- \`${ev.timestamp}\` \`[${ev.level.toUpperCase()}]\` (${ev.component})${badge}: ${ev.message}`;
     })
@@ -440,10 +445,10 @@ function renderFunnelBar(summary: MorningReportSummary, provenReachable: number)
     <div class="funnel-seg seg-silenced" style="width:${pct(silenced)}%" title="Silenced Noise: ${silenced}"></div>
   </div>
   <div class="funnel-legend">
-    <span><i class="dot dot-emerald"></i> Verified (${verified})</span>
-    <span><i class="dot dot-amber"></i> Refused (${refused})</span>
-    <span><i class="dot dot-cyan"></i> Reachable Queued (${Math.max(0, provenReachable - verified - refused)})</span>
-    <span><i class="dot dot-slate"></i> Silenced Noise (${silenced})</span>
+    <span><span class="dot dot-emerald" aria-hidden="true"></span> Verified (${verified})</span>
+    <span><span class="dot dot-amber" aria-hidden="true"></span> Refused (${refused})</span>
+    <span><span class="dot dot-cyan" aria-hidden="true"></span> Reachable Queued (${Math.max(0, provenReachable - verified - refused)})</span>
+    <span><span class="dot dot-slate" aria-hidden="true"></span> Silenced Noise (${silenced})</span>
   </div>
 </div>`;
 }

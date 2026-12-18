@@ -185,6 +185,7 @@ describe('generateMorningReport', () => {
 
     const md = readFileSync(mdPath, 'utf8');
     expect(md).toContain('3 alerts scanned -> 2 proven reachable -> 1 patched & SonarQube-verified -> 1 refused for human review');
+    expect(md).toContain('TracerAgent analyzed 3 alert(s) — 2 reachable, 1 silenced');
     expect(md).toContain('**[CRASH + RESUME]**');
     expect(md).toContain('Honest Confessions / Needs Your Coffee');
 

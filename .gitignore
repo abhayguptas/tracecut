@@ -12,5 +12,6 @@
 /.worktrees/
 /scratch/
 
-# Keep runs/ committed for real overnight execution logs
+# Keep runs/ committed for real overnight execution logs (exclude generated HTML snapshot)
 !/runs/
+/runs/morning-report.html

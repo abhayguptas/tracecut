@@ -9,7 +9,7 @@
 [![Node 22.18+](https://img.shields.io/badge/Node-%3E%3D22.18.0-1C1917?style=flat-square&labelColor=F4EFE6)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-1B4332?style=flat-square&labelColor=F4EFE6)](tsconfig.json)
 [![Future AGI Omega](https://img.shields.io/badge/Omega-1.5-1B4332?style=flat-square&labelColor=F4EFE6)](package.json)
-[![Tests](https://img.shields.io/badge/Tests-29%20passing-1B4332?style=flat-square&labelColor=F4EFE6)](tests)
+[![Tests](https://img.shields.io/badge/Tests-33%20passing-1B4332?style=flat-square&labelColor=F4EFE6)](tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-57534E?style=flat-square&labelColor=F4EFE6)](LICENSE)
 
 [How it works](#how-it-works) · [Architecture](#architecture) · [Crash recovery](#crash-recovery) · [Quickstart](#quickstart) · [Limitations](#what-it-does-not-do)
@@ -106,6 +106,7 @@ npm start -- --once
 | `SONAR_ORG` | Yes | SonarQube Cloud organization key |
 | `RUN_INTERVAL_MINUTES` | Yes | Wait time between sweeps when running continuously |
 | `MAX_TIRION_RETRIES` | Yes | Number of retries if a Tirion patch attempt fails |
+| `MAX_PATCHES_PER_SWEEP` | No | Max prioritized patch tasks attempted per sweep (default `2`) |
 | `OPEN_PRS` | Yes | `true` to push branches and open PRs, `false` to verify locally only |
 | `WEBHOOK_URL` | No | Slack or Discord webhook URL to post the morning summary |
 
