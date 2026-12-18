@@ -214,6 +214,14 @@ function buildHotspotsUrl(
   return `${baseUrl}/api/hotspots/search?${params.toString()}`;
 }
 
+function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return url.slice(0, end);
+}
+
 /**
  * Fetches open vulnerabilities, bugs, and security hotspots from SonarQube Cloud.
  */
@@ -221,7 +229,7 @@ export async function fetchSonarAlerts(
   config: TracecutConfig,
   options: SonarClientOptions = {},
 ): Promise<SecurityAlert[]> {
-  const baseUrl = (options.baseUrl ?? DEFAULT_SONAR_BASE_URL).replace(/\/+$/, '');
+  const baseUrl = trimTrailingSlashes(options.baseUrl ?? DEFAULT_SONAR_BASE_URL);
   const fetchFn = options.fetchFn ?? fetch;
   const discoveredAt = options.now?.() ?? new Date().toISOString();
 

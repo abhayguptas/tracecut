@@ -63,10 +63,7 @@ function writeDualEntry(
   appendFileSync(jsonlPath, jsonLine, 'utf8');
 
   if (echoToConsole) {
-    const stream = entry.level === 'error' || entry.level === 'warn'
-      ? process.stderr
-      : process.stdout;
-    stream.write(humanLine);
+    process.stdout.write(humanLine);
   }
 }
 
@@ -96,7 +93,7 @@ export function createLogger(options: LoggerOptions = {}): NightShiftLogger {
   const jsonlPath = resolve(options.jsonlFilePath ?? DEFAULT_JSONL_LOG_PATH);
   const component = options.component ?? 'tracecut';
   const runId = options.runId;
-  const echoToConsole = options.echoToConsole ?? false;
+  const echoToConsole = options.echoToConsole ?? true;
 
   const log = (level: LogLevel, message: string, context?: LogContext): void => {
     const entry = buildLogEntry(level, component, message, runId, context);

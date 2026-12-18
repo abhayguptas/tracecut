@@ -16,6 +16,7 @@ function makeConfig(repoPath: string): TracecutConfig {
     sonarOrg: 'acme',
     runIntervalMinutes: 30,
     maxTirionRetries: 2,
+    maxPatchesPerSweep: 2,
     openPrs: true,
   };
 }
@@ -134,8 +135,17 @@ describe('generateMorningReport', () => {
     const htmlPath = join(tempDir, 'runs', 'morning-report.html');
     const mdPath = join(tempDir, 'runs', 'morning-report.md');
 
-    const logger = createLogger({ logFilePath: textPath, jsonlFilePath: jsonlPath, runId: 'run-morning-1', component: 'crew' });
+    const logger = createLogger({
+      logFilePath: textPath,
+      jsonlFilePath: jsonlPath,
+      runId: 'run-morning-1',
+      component: 'crew',
+      echoToConsole: false,
+    });
     logger.info('ScoutAgent completed npm audit');
+    logger.info('Traced alert reachability', { alertId: 'npm:lodash:1001', reachable: true });
+    logger.info('Traced alert reachability', { alertId: 'sonar:ts:S3649:src/db.ts:14', reachable: true });
+    logger.info('Traced alert reachability', { alertId: 'npm:dead-pkg:999', reachable: false });
     logger.warn('system | process restarted — resuming from trace_reachability');
 
     let webhookBody = '';
@@ -157,14 +167,31 @@ describe('generateMorningReport', () => {
 
     const html = readFileSync(htmlPath, 'utf8');
     expect(html).toContain('3 alerts scanned -&gt; 2 proven reachable -&gt; 1 patched &amp; SonarQube-verified -&gt; 1 refused for human review');
+    expect(html).toContain('data:image/svg+xml');
+    expect(html).toContain('TRACECUT');
+    expect(html).toContain('Night Shift Security Autopsy');
+    expect(html).toContain('id="copy-run-id"');
+    expect(html).toContain('id="theme-toggle"');
+    expect(html).toContain('Print / Save PDF');
+    expect(html).toContain('Signal-to-Noise Reduction Funnel');
+    expect(html).toContain('Verified Patches');
+    expect(html).toContain('Tests Passed');
+    expect(html).toContain('Reachability Cleared');
+    expect(html).toContain('Refused by Deterministic Gate');
+    expect(html).toContain('Recommended Next Step');
+    expect(html).toContain('Reachability Matrix &amp; Silenced Noise');
+    expect(html).toContain('TracerAgent analyzed <strong class="tabular">3</strong> alert(s)');
+    expect(html).toContain('Inspect 3 individual trace verdicts');
+    expect(html).toContain('Inspect Raw Audit Log (<span class="tabular">5</span> events)');
     expect(html).toContain('CRASH + RESUME');
     expect(html).toContain('https://github.com/acme/demo/pull/12');
     expect(html).toContain('npm test failed after patch (2 failing tests)');
     expect(html).toContain('Only declared in devDependencies');
     expect(html).toContain('What Tracecut Still Gets Wrong');
-    // Self-contained: no external CDN links or unescaped script tags
+    // Self-contained: no external CDN links and untrusted title script tags escaped
     expect(html).not.toContain('https://cdn');
-    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
 
     const md = readFileSync(mdPath, 'utf8');
     expect(md).toContain('3 alerts scanned -> 2 proven reachable -> 1 patched & SonarQube-verified -> 1 refused for human review');

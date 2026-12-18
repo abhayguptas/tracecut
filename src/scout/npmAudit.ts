@@ -160,7 +160,9 @@ function collectAlertsFromEntry(
     }
     const targetPkg = viaItem.name ?? pkgName;
     const advisoryId = String(viaItem.source);
-    const dependentsList = directSet ? [...directSet].sort() : undefined;
+    const dependentsList = directSet
+      ? [...directSet].sort((a, b) => a.localeCompare(b))
+      : undefined;
 
     alerts.push({
       id: `npm:${targetPkg}:${advisoryId}`,

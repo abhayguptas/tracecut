@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -18,6 +18,8 @@ import type { PatchAttempt, ReachabilityResult, SecurityAlert } from '../types.j
 const execFileAsync = promisify(execFile);
 const TIRION_TIMEOUT_SECONDS = 300;
 const GIT_TIMEOUT_MS = 30_000;
+const NPM_INSTALL_TIMEOUT_MS = 180_000;
+export const TIRION_SUPERVISOR_ID = 'tracecut-tirion-supervisor';
 
 export interface GitCommandOutput {
   readonly stdout: string;
@@ -26,6 +28,8 @@ export interface GitCommandOutput {
 }
 
 export type GitRunner = (args: readonly string[], cwd: string) => Promise<GitCommandOutput>;
+
+export type NpmInstallRunner = (cwd: string) => Promise<GitCommandOutput>;
 
 export interface TirionInvocationInput {
   readonly worktreePath: string;
@@ -39,8 +43,11 @@ export type TirionExecutor = (input: TirionInvocationInput) => Promise<SubagentR
 
 export interface TirionRunnerOptions {
   readonly gitRunner?: GitRunner;
+  readonly npmInstallRunner?: NpmInstallRunner;
   readonly tirionExecutor?: TirionExecutor;
+  readonly supervisor?: SubagentSupervisor;
   readonly sessionStorePath?: string;
+  readonly relatedAlerts?: readonly SecurityAlert[];
   readonly now?: () => string;
 }
 
@@ -71,12 +78,39 @@ async function defaultGitRunner(args: readonly string[], cwd: string): Promise<G
   }
 }
 
+async function defaultNpmInstallRunner(cwd: string): Promise<GitCommandOutput> {
+  try {
+    const { stdout, stderr } = await execFileAsync('npm', ['install', '--legacy-peer-deps'], {
+      cwd,
+      timeout: NPM_INSTALL_TIMEOUT_MS,
+      maxBuffer: 10 * 1024 * 1024,
+    });
+    return { stdout, stderr, exitCode: 0 };
+  } catch (err: unknown) {
+    const execErr = err as { stdout?: string; stderr?: string; code?: number; message?: string };
+    return {
+      stdout: execErr.stdout ?? '',
+      stderr: execErr.stderr ?? execErr.message ?? String(err),
+      exitCode: typeof execErr.code === 'number' ? execErr.code : 1,
+    };
+  }
+}
+
+function trimEdgeDashes(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) === 45) {
+    start += 1;
+  }
+  while (end > start && value.charCodeAt(end - 1) === 45) {
+    end -= 1;
+  }
+  return value.slice(start, end);
+}
+
 export function sanitizeAlertIdForBranch(alertId: string): string {
-  return alertId
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64) || 'alert';
+  const normalized = alertId.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+  return trimEdgeDashes(normalized).slice(0, 64) || 'alert';
 }
 
 export function buildWorktreePaths(
@@ -161,19 +195,78 @@ async function prepareWorktree(
   return { worktreePath, branchName, baseBranch };
 }
 
+async function hydrateWorktreeNodeModules(
+  repoPath: string,
+  worktreePath: string,
+  alert: SecurityAlert,
+  logger: NightShiftLogger,
+  npmInstallRunner: NpmInstallRunner,
+): Promise<void> {
+  const worktreeNodeModules = join(worktreePath, 'node_modules');
+  if (existsSync(worktreeNodeModules)) {
+    return;
+  }
+
+  const repoNodeModules = join(resolve(repoPath), 'node_modules');
+  if (alert.source !== 'npm_audit' && existsSync(repoNodeModules)) {
+    try {
+      symlinkSync(repoNodeModules, worktreeNodeModules, 'dir');
+      logger.info('Linked node_modules from target repository into worktree', {
+        alertId: alert.id,
+        worktreePath,
+      });
+      return;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger.warn('Failed to symlink node_modules into worktree; falling back to npm install', {
+        alertId: alert.id,
+        worktreePath,
+        error: msg,
+      });
+    }
+  }
+
+  if (!existsSync(join(worktreePath, 'package.json'))) {
+    return;
+  }
+
+  logger.info('Hydrating worktree node_modules with npm install --legacy-peer-deps', {
+    alertId: alert.id,
+    worktreePath,
+  });
+  const installResult = await npmInstallRunner(worktreePath);
+  if (installResult.exitCode !== 0) {
+    logger.warn('Worktree npm install --legacy-peer-deps exited non-zero', {
+      alertId: alert.id,
+      worktreePath,
+      exitCode: installResult.exitCode,
+      stderr: installResult.stderr.slice(0, 400),
+    });
+  }
+}
+
 export function buildTirionFixPrompt(
   alert: SecurityAlert,
   reachability: ReachabilityResult,
+  relatedAlerts: readonly SecurityAlert[] = [],
 ): string {
   const targetDetail = alert.source === 'npm_audit'
     ? `Package: ${alert.packageName ?? 'unknown'} (${alert.installedVersion ?? 'unknown'}, fix: ${alert.fixedVersion ?? 'patch usage'})`
     : `File: ${alert.filePath ?? 'unknown'}:${alert.line ?? 0} (Rule: ${alert.ruleKey ?? 'unknown'})`;
 
+  const extraAdvisories = relatedAlerts.filter((a) => a.id !== alert.id);
+  const groupedLine = extraAdvisories.length > 0
+    ? `Grouped advisories for this package (${extraAdvisories.length + 1} total): ${[alert, ...extraAdvisories]
+        .map((a) => `${a.id} [${a.severity}] ${a.title}`)
+        .join('; ')}`
+    : undefined;
+
   return [
-    `Fix this single proven-reachable security alert (${alert.id}):`,
+    `Fix this proven-reachable security ${extraAdvisories.length > 0 ? 'package group' : 'alert'} (${alert.id}):`,
     `Title: ${alert.title}`,
     `Severity: ${alert.severity}`,
     targetDetail,
+    ...(groupedLine ? [groupedLine] : []),
     `Reachability proof path: ${reachability.proofPath.join(' -> ')}`,
     'Requirements:',
     '1. Apply the minimal, safe security fix for ONLY this alert.',
@@ -182,10 +275,22 @@ export function buildTirionFixPrompt(
   ].join('\n');
 }
 
-function createOmegaTirionExecutor(sessionStorePath: string): TirionExecutor {
+/**
+ * Creates a `SubagentSupervisor` configured for Tirion security patching.
+ */
+export function createTirionSupervisor(
+  sessionStorePath: string = resolve(process.cwd(), 'state', 'subagent-sessions.json'),
+): SubagentSupervisor {
   const runner = new CommandSubagentRunner({ defaultTimeoutMs: (TIRION_TIMEOUT_SECONDS + 15) * 1000 });
   const store = new FileSubagentSessionStore(sessionStorePath);
-  const supervisor = new SubagentSupervisor({ runner, store, supervisorId: 'tracecut-tirion-supervisor' });
+  return new SubagentSupervisor({
+    runner,
+    store,
+    supervisorId: TIRION_SUPERVISOR_ID,
+  });
+}
+
+function createOmegaTirionExecutor(supervisor: SubagentSupervisor): TirionExecutor {
 
   return async (input: TirionInvocationInput): Promise<SubagentRunResult> => {
     const profile = createShellSubagentProfile({
@@ -199,7 +304,7 @@ function createOmegaTirionExecutor(sessionStorePath: string): TirionExecutor {
         '--format',
         'result-json',
         '--prompt-permission-mode',
-        'fail-on-ask',
+        'auto-approve-ask',
         '--timeout',
         String(input.timeoutSeconds),
       ],
@@ -239,11 +344,11 @@ async function commitWorktreeChanges(
   alertId: string,
   git: GitRunner,
 ): Promise<{ commitSha?: string; hasChanges: boolean; testAdded: boolean }> {
-  const status = await git(['status', '--porcelain'], worktreePath);
+  const status = await git(['status', '--porcelain', '--', '.', ':!node_modules'], worktreePath);
   const dirtyLines = status.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
 
   if (dirtyLines.length > 0) {
-    await git(['add', '-A'], worktreePath);
+    await git(['add', '-A', '--', '.', ':!node_modules'], worktreePath);
     const commit = await git(['commit', '-m', `fix(security): patch ${alertId}`], worktreePath);
     if (commit.exitCode !== 0) {
       throw new Error(`git commit failed in worktree: ${commit.stderr}`);
@@ -292,6 +397,7 @@ function buildFailedAttempt(
 async function runSingleAttempt(
   alert: SecurityAlert,
   reachability: ReachabilityResult,
+  relatedAlerts: readonly SecurityAlert[],
   worktreePath: string,
   branchName: string,
   baseBranch: string,
@@ -301,7 +407,7 @@ async function runSingleAttempt(
   now: () => string,
 ): Promise<{ attempt: PatchAttempt; commitSha?: string }> {
   const startedAt = now();
-  const prompt = buildTirionFixPrompt(alert, reachability);
+  const prompt = buildTirionFixPrompt(alert, reachability, relatedAlerts);
   try {
     const result = await executor({
       worktreePath,
@@ -354,41 +460,56 @@ export async function runTirionPatch(
   options: TirionRunnerOptions = {},
 ): Promise<TirionRunOutcome> {
   const git = options.gitRunner ?? defaultGitRunner;
+  const npmInstallRunner = options.npmInstallRunner ?? defaultNpmInstallRunner;
   const now = options.now ?? (() => new Date().toISOString());
   const sessionStorePath = options.sessionStorePath ?? resolve(process.cwd(), 'state', 'subagent-sessions.json');
-  const executor = options.tirionExecutor ?? createOmegaTirionExecutor(sessionStorePath);
-  const maxAttempts = 1 + config.maxTirionRetries;
+  const relatedAlerts = options.relatedAlerts ?? [];
+  const ownSupervisor = !options.tirionExecutor && !options.supervisor
+    ? createTirionSupervisor(sessionStorePath)
+    : undefined;
 
-  const { worktreePath, branchName, baseBranch } = await prepareWorktree(config.targetRepoPath, alert.id, git);
-  const attempts: PatchAttempt[] = [];
-
-  for (let attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber += 1) {
-    logger.info('Starting Tirion patch attempt', { alertId: alert.id, attemptNumber, maxAttempts, worktreePath });
-    const { attempt, commitSha } = await runSingleAttempt(
-      alert, reachability, worktreePath, branchName, baseBranch, attemptNumber, executor, git, now,
-    );
-    attempts.push(attempt);
-    checkpoint.recordPatchAttempt(alert.id, attempt);
-
-    if (attempt.outcome === 'patched') {
-      return {
-        succeeded: true,
-        worktreePath,
-        branchName,
-        ...(commitSha !== undefined ? { commitSha } : {}),
-        attempts,
-      };
+  try {
+    if (ownSupervisor) {
+      await ownSupervisor.sweepStaleSessions();
     }
-    logger.warn('Tirion patch attempt failed', { alertId: alert.id, attemptNumber, error: attempt.errorMessage });
-  }
+    const activeSupervisor = options.supervisor ?? ownSupervisor;
+    const executor = options.tirionExecutor ?? createOmegaTirionExecutor(activeSupervisor!);
+    const maxAttempts = 1 + config.maxTirionRetries;
 
-  await removeWorktree(config.targetRepoPath, worktreePath, branchName, git);
-  const lastError = attempts[attempts.length - 1]?.errorMessage ?? 'Exhausted Tirion retries';
-  return {
-    succeeded: false,
-    worktreePath,
-    branchName,
-    attempts,
-    failureReason: lastError,
-  };
+    const { worktreePath, branchName, baseBranch } = await prepareWorktree(config.targetRepoPath, alert.id, git);
+    await hydrateWorktreeNodeModules(config.targetRepoPath, worktreePath, alert, logger, npmInstallRunner);
+    const attempts: PatchAttempt[] = [];
+
+    for (let attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber += 1) {
+      logger.info('Starting Tirion patch attempt', { alertId: alert.id, attemptNumber, maxAttempts, worktreePath });
+      const { attempt, commitSha } = await runSingleAttempt(
+        alert, reachability, relatedAlerts, worktreePath, branchName, baseBranch, attemptNumber, executor, git, now,
+      );
+      attempts.push(attempt);
+      checkpoint.recordPatchAttempt(alert.id, attempt);
+
+      if (attempt.outcome === 'patched') {
+        return {
+          succeeded: true,
+          worktreePath,
+          branchName,
+          ...(commitSha !== undefined ? { commitSha } : {}),
+          attempts,
+        };
+      }
+      logger.warn('Tirion patch attempt failed', { alertId: alert.id, attemptNumber, error: attempt.errorMessage });
+    }
+
+    await removeWorktree(config.targetRepoPath, worktreePath, branchName, git);
+    const lastError = attempts[attempts.length - 1]?.errorMessage ?? 'Exhausted Tirion retries';
+    return {
+      succeeded: false,
+      worktreePath,
+      branchName,
+      attempts,
+      failureReason: lastError,
+    };
+  } finally {
+    ownSupervisor?.dispose();
+  }
 }

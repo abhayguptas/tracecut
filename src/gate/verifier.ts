@@ -322,6 +322,14 @@ export async function ensurePrForVerifiedAlert(
   return prUrl;
 }
 
+function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return url.slice(0, end);
+}
+
 /**
  * Runs deterministic tests, advisory/Sonar gate checks, and idempotent PR creation.
  */
@@ -337,7 +345,7 @@ export async function verifyAndPublishPatch(
 ): Promise<VerificationResult> {
   const execFn = options.execCommand ?? defaultExecCommand;
   const fetchFn = options.fetchFn ?? fetch;
-  const baseUrl = (options.sonarBaseUrl ?? DEFAULT_SONAR_BASE_URL).replace(/\/+$/, '');
+  const baseUrl = trimTrailingSlashes(options.sonarBaseUrl ?? DEFAULT_SONAR_BASE_URL);
 
   const testResult = await runTargetTests(worktreePath, execFn);
   if (!testResult.passed) {

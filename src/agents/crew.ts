@@ -1,19 +1,22 @@
 import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
-  agent,
-  createOmega,
   createWorkflowCheckpointer,
   defineWorkflow,
   FileOmegaDurableTaskJournalStore,
   FileWorkflowRunStore,
   inputStep,
   outputStep,
-  tool,
   toolStep,
-  type OmegaAgent,
+  type SubagentSupervisor,
 } from '@future-agi/omega-core';
 import { FileMemoryStore } from '@future-agi/omega-memory';
+import {
+  agent,
+  createOmega,
+  tool,
+  type OmegaAgent,
+} from '@future-agi/omega-sdk';
 import type { TracecutConfig } from '../config.js';
 import {
   ensurePrForVerifiedAlert,
@@ -28,6 +31,8 @@ import { fetchSonarAlerts, type SonarClientOptions } from '../scout/sonarClient.
 import { CheckpointStore } from '../state/checkpoint.js';
 import { analyzeAlertWithGraph, buildRepoCallGraph } from '../tracer/reachability.js';
 import type {
+  AlertCheckpointRecord,
+  AlertSeverity,
   CheckpointState,
   MorningReportSummary,
   SecurityAlert,
@@ -35,6 +40,7 @@ import type {
 import {
   buildWorktreePaths,
   cleanupOrphanedWorktrees,
+  createTirionSupervisor,
   runTirionPatch,
   type GitRunner,
   type TirionRunnerOptions,
@@ -42,8 +48,16 @@ import {
 
 export interface PatchedCandidate {
   readonly alertId: string;
+  readonly groupedAlertIds: readonly string[];
   readonly worktreePath: string;
   readonly branchName: string;
+}
+
+export interface PrioritizedPatchTask {
+  readonly primary: AlertCheckpointRecord;
+  readonly records: readonly AlertCheckpointRecord[];
+  readonly priorityTier: number;
+  readonly maxSeverityRank: number;
 }
 
 export type ReportGeneratorFn = (
@@ -176,6 +190,87 @@ async function executeTracerPhase(
   return { reachableCount, unreachableCount };
 }
 
+const SEVERITY_RANK: Readonly<Record<AlertSeverity, number>> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+  info: 0,
+};
+
+function isSonarTypeScriptAlert(alert: SecurityAlert): boolean {
+  if (alert.source !== 'sonarqube') return false;
+  return (
+    alert.id.startsWith('sonar:typescript:') ||
+    (alert.ruleKey?.startsWith('typescript:') ?? false) ||
+    /\.(ts|tsx)$/i.test(alert.filePath ?? '')
+  );
+}
+
+function getPatchPriorityTier(alert: SecurityAlert): number {
+  if (isSonarTypeScriptAlert(alert)) return 0;
+  if (alert.source === 'sonarqube') return 1;
+  return 2;
+}
+
+/**
+ * Deduplicates reachable `npm_audit` alerts by package name, prioritizes Sonar
+ * TypeScript alerts first then highest-severity npm packages, and caps to `maxPatchesPerSweep`.
+ */
+export function selectPatchTasks(
+  records: readonly AlertCheckpointRecord[],
+  maxPatchesPerSweep: number,
+): PrioritizedPatchTask[] {
+  const reachable = records.filter((rec) => rec.reachability !== undefined);
+  const tasks: PrioritizedPatchTask[] = [];
+  const npmByPackage = new Map<string, AlertCheckpointRecord[]>();
+
+  for (const rec of reachable) {
+    if (rec.alert.source === 'npm_audit') {
+      const pkgKey = (rec.alert.packageName ?? rec.alert.id).trim().toLowerCase();
+      const bucket = npmByPackage.get(pkgKey);
+      if (bucket) {
+        bucket.push(rec);
+      } else {
+        npmByPackage.set(pkgKey, [rec]);
+      }
+    } else {
+      tasks.push({
+        primary: rec,
+        records: [rec],
+        priorityTier: getPatchPriorityTier(rec.alert),
+        maxSeverityRank: SEVERITY_RANK[rec.alert.severity],
+      });
+    }
+  }
+
+  for (const group of npmByPackage.values()) {
+    const sortedGroup = [...group].sort((a, b) => {
+      const sevDiff = SEVERITY_RANK[b.alert.severity] - SEVERITY_RANK[a.alert.severity];
+      if (sevDiff !== 0) return sevDiff;
+      return a.alert.id.localeCompare(b.alert.id);
+    });
+    const primary = sortedGroup[0]!;
+    tasks.push({
+      primary,
+      records: sortedGroup,
+      priorityTier: getPatchPriorityTier(primary.alert),
+      maxSeverityRank: SEVERITY_RANK[primary.alert.severity],
+    });
+  }
+
+  tasks.sort((a, b) => {
+    if (a.priorityTier !== b.priorityTier) return a.priorityTier - b.priorityTier;
+    if (a.maxSeverityRank !== b.maxSeverityRank) return b.maxSeverityRank - a.maxSeverityRank;
+    const directDiff =
+      (b.primary.alert.isDirectDependency ? 1 : 0) - (a.primary.alert.isDirectDependency ? 1 : 0);
+    if (directDiff !== 0) return directDiff;
+    return a.primary.alert.id.localeCompare(b.primary.alert.id);
+  });
+
+  return tasks.slice(0, Math.max(0, maxPatchesPerSweep));
+}
+
 async function executePatcherPhase(
   config: TracecutConfig,
   checkpoint: CheckpointStore,
@@ -187,30 +282,49 @@ async function executePatcherPhase(
   const records = Object.values(checkpoint.getState().alerts).filter(
     (rec) => !checkpoint.shouldSkipAlert(rec.alert.id, 'patching'),
   );
+  const selectedTasks = selectPatchTasks(records, config.maxPatchesPerSweep);
 
-  for (const rec of records) {
-    if (!rec.reachability) continue;
-    if (rec.status === 'reachable') {
-      checkpoint.transitionAlert(rec.alert.id, 'patching');
+  logger.info('Selected prioritized patch tasks for sweep', {
+    reachablePendingCount: records.length,
+    selectedTaskCount: selectedTasks.length,
+    maxPatchesPerSweep: config.maxPatchesPerSweep,
+    selectedAlertIds: selectedTasks.map((t) => t.primary.alert.id),
+  });
+
+  for (const task of selectedTasks) {
+    const primary = task.primary;
+    if (!primary.reachability) continue;
+
+    for (const member of task.records) {
+      if (member.status === 'reachable') {
+        checkpoint.transitionAlert(member.alert.id, 'patching');
+      }
     }
+
+    const groupedAlerts = task.records.map((r) => r.alert);
     const outcome = await runTirionPatch(
       config,
-      rec.alert,
-      rec.reachability,
+      primary.alert,
+      primary.reachability,
       checkpoint,
       logger.child('patcher'),
-      deps.tirionOptions,
+      {
+        ...deps.tirionOptions,
+        relatedAlerts: groupedAlerts,
+      },
     );
     if (outcome.succeeded) {
       candidates.push({
-        alertId: rec.alert.id,
+        alertId: primary.alert.id,
+        groupedAlertIds: task.records.map((r) => r.alert.id),
         worktreePath: outcome.worktreePath,
         branchName: outcome.branchName,
       });
     } else {
-      checkpoint.transitionAlert(rec.alert.id, 'refused', {
-        refusalReason: outcome.failureReason ?? 'Tirion failed to produce a patch',
-      });
+      const refusalReason = outcome.failureReason ?? 'Tirion failed to produce a patch';
+      for (const member of task.records) {
+        checkpoint.transitionAlert(member.alert.id, 'refused', { refusalReason });
+      }
     }
   }
 
@@ -219,7 +333,7 @@ async function executePatcherPhase(
     memory,
     'patcher-agent',
     config.targetRepoGithub,
-    `Patched ${candidates.length} reachable alert(s) out of ${records.length} queued`,
+    `Patched ${candidates.length} grouped task(s) out of ${selectedTasks.length} selected (${records.length} reachable pending)`,
     ['patcher', 'tirion'],
   );
   return candidates;
@@ -249,6 +363,20 @@ async function executeGatekeeperPhase(
       deps.verifyOptions,
     );
     results.push(verified);
+
+    for (const siblingId of candidate.groupedAlertIds) {
+      if (siblingId === candidate.alertId) continue;
+      if (verified.verified) {
+        checkpoint.transitionAlert(siblingId, 'verified');
+        if (verified.prOpened && verified.prUrl) {
+          checkpoint.transitionAlert(siblingId, 'pr_opened', { prUrl: verified.prUrl });
+        }
+      } else {
+        checkpoint.transitionAlert(siblingId, 'refused', {
+          refusalReason: verified.refusalReason ?? 'Grouped verification failed',
+        });
+      }
+    }
   }
 
   checkpoint.markStepCompleted('verify_gate');
@@ -400,6 +528,7 @@ export async function runNightShiftSweep(
   const statePath = deps.stateFilePath ?? resolve(process.cwd(), 'state', 'run-state.json');
   const workflowPath = deps.workflowStorePath ?? resolve(process.cwd(), 'state', 'omega-workflow-runs.json');
   const memoryPath = deps.memoryStorePath ?? resolve(process.cwd(), 'state', 'omega-memory.json');
+  const sessionStorePath = deps.tirionOptions?.sessionStorePath ?? join(dirname(statePath), 'subagent-sessions.json');
 
   const checkpoint = new CheckpointStore(statePath);
   const initialState = checkpoint.loadOrCreate({
@@ -409,36 +538,72 @@ export async function runNightShiftSweep(
   });
 
   const logger = (deps.logger ?? createLogger({ runId: initialState.runId })).child('crew');
-  if (sweepOptions.resume && initialState.crashRecoveryCount > 0) {
-    logger.warn(`system | process restarted — resuming from ${initialState.lastCompletedStep}`, {
-      crashRecoveryCount: initialState.crashRecoveryCount,
-      lastCompletedStep: initialState.lastCompletedStep,
-    });
-    const pruned = await cleanupOrphanedWorktrees(config.targetRepoPath, deps.gitRunner);
-    if (pruned.length > 0) {
-      logger.info('Pruned orphaned worktrees after crash recovery', { pruned });
+  let ownSupervisor: SubagentSupervisor | undefined;
+
+  try {
+    if (!deps.tirionOptions?.tirionExecutor && !deps.tirionOptions?.supervisor) {
+      ownSupervisor = createTirionSupervisor(sessionStorePath);
     }
+    const activeSupervisor = deps.tirionOptions?.supervisor ?? ownSupervisor;
+    if (activeSupervisor && !deps.tirionOptions?.tirionExecutor) {
+      const swept = await activeSupervisor.sweepStaleSessions();
+      if (swept.length > 0) {
+        logger.info('Swept stale Tirion subagent sessions', { count: swept.length });
+      }
+    }
+
+    if (sweepOptions.resume && initialState.crashRecoveryCount > 0) {
+      logger.warn(`system | process restarted — resuming from ${initialState.lastCompletedStep}`, {
+        crashRecoveryCount: initialState.crashRecoveryCount,
+        lastCompletedStep: initialState.lastCompletedStep,
+      });
+      const pruned = await cleanupOrphanedWorktrees(config.targetRepoPath, deps.gitRunner);
+      if (pruned.length > 0) {
+        logger.info('Pruned orphaned worktrees after crash recovery', { pruned });
+      }
+    }
+
+    const effectiveDeps: CrewDependencies =
+      activeSupervisor && !deps.tirionOptions?.tirionExecutor
+        ? {
+            ...deps,
+            tirionOptions: {
+              ...deps.tirionOptions,
+              sessionStorePath,
+              supervisor: activeSupervisor,
+            },
+          }
+        : deps;
+
+    const memory = new FileMemoryStore(memoryPath, { encryption: false });
+    const journalPath = `${workflowPath}.tool-journal.jsonl`;
+    const { app, workflow, getSummary } = buildNightShiftRunner(
+      config,
+      checkpoint,
+      memory,
+      logger,
+      journalPath,
+      effectiveDeps,
+    );
+    const checkpointer = createWorkflowCheckpointer({ store: new FileWorkflowRunStore(workflowPath) });
+
+    const workflowResult = await app.runWorkflow(workflow, { runId: initialState.runId }, {
+      checkpointer,
+      threadId: initialState.runId,
+      ...(sweepOptions.signal ? { signal: sweepOptions.signal } : {}),
+    });
+
+    if (workflowResult.status !== 'succeeded') {
+      throw new Error(`Omega workflow ended with status "${workflowResult.status}": ${JSON.stringify(workflowResult.output ?? null)}`);
+    }
+
+    return (
+      getSummary() ??
+      (await generateMorningReport(checkpoint.getState(), config, deps.morningReportOptions))
+    );
+  } finally {
+    ownSupervisor?.dispose();
   }
-
-  const memory = new FileMemoryStore(memoryPath, { encryption: false });
-  const journalPath = `${workflowPath}.tool-journal.jsonl`;
-  const { app, workflow, getSummary } = buildNightShiftRunner(config, checkpoint, memory, logger, journalPath, deps);
-  const checkpointer = createWorkflowCheckpointer({ store: new FileWorkflowRunStore(workflowPath) });
-
-  const workflowResult = await app.runWorkflow(workflow, { runId: initialState.runId }, {
-    checkpointer,
-    threadId: initialState.runId,
-    ...(sweepOptions.signal ? { signal: sweepOptions.signal } : {}),
-  });
-
-  if (workflowResult.status !== 'succeeded') {
-    throw new Error(`Omega workflow ended with status "${workflowResult.status}": ${JSON.stringify(workflowResult.output ?? null)}`);
-  }
-
-  return (
-    getSummary() ??
-    (await generateMorningReport(checkpoint.getState(), config, deps.morningReportOptions))
-  );
 }
 
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {

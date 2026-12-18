@@ -62,6 +62,7 @@ describe('Gatekeeper verifier', () => {
       sonarOrg: 'acme',
       runIntervalMinutes: 30,
       maxTirionRetries: 2,
+      maxPatchesPerSweep: 2,
       openPrs: true,
     };
   });

@@ -10,6 +10,7 @@ const TEST_CONFIG: TracecutConfig = {
   sonarOrg: 'acme-org',
   runIntervalMinutes: 30,
   maxTirionRetries: 2,
+  maxPatchesPerSweep: 2,
   openPrs: false,
 };
 

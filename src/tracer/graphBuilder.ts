@@ -118,7 +118,7 @@ export function collectSourceFiles(repoPath: string): string[] {
     }
   };
   walk(repoPath);
-  return results.sort();
+  return results.sort((a, b) => a.localeCompare(b));
 }
 
 function loadCompilerOptions(repoPath: string): ts.CompilerOptions {
@@ -265,7 +265,7 @@ function discoverEntryFiles(repoPath: string, sourceSet: ReadonlySet<string>): s
       entries.add(resolved);
     }
   }
-  return [...entries].sort();
+  return [...entries].sort((a, b) => a.localeCompare(b));
 }
 
 export function extractPackageName(specifier: string): string {
@@ -428,6 +428,10 @@ function collectFileCallables(
   return { nodes, astToSymbolId };
 }
 
+function hasSymbolFlag(flags: ts.SymbolFlags, mask: ts.SymbolFlags): boolean {
+  return (flags & mask) !== 0;
+}
+
 function resolveReferencedSymbolId(
   node: ts.Node,
   checker: ts.TypeChecker,
@@ -437,7 +441,7 @@ function resolveReferencedSymbolId(
   if (!sym) {
     return undefined;
   }
-  if (sym.flags & ts.SymbolFlags.Alias) {
+  if (hasSymbolFlag(sym.flags, ts.SymbolFlags.Alias)) {
     sym = checker.getAliasedSymbol(sym);
   }
   for (const decl of sym.getDeclarations() ?? []) {

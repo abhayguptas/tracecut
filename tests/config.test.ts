@@ -39,8 +39,12 @@ describe('config', () => {
       sonarOrg: 'acme-org',
       runIntervalMinutes: 30,
       maxTirionRetries: 2,
+      maxPatchesPerSweep: 2,
       openPrs: false,
     });
+
+    const customCap = parseConfig({ ...makeValidEnv(tempDir), MAX_PATCHES_PER_SWEEP: '5' });
+    expect(customCap.maxPatchesPerSweep).toBe(5);
   });
 
   it('fails fast with ConfigValidationError when required keys are missing', () => {
@@ -63,6 +67,9 @@ describe('config', () => {
 
     const badRetries = { ...makeValidEnv(tempDir), MAX_TIRION_RETRIES: '-1' };
     expect(() => parseConfig(badRetries)).toThrow(ConfigValidationError);
+
+    const badMaxPatches = { ...makeValidEnv(tempDir), MAX_PATCHES_PER_SWEEP: '0' };
+    expect(() => parseConfig(badMaxPatches)).toThrow(ConfigValidationError);
 
     const badWebhook = { ...makeValidEnv(tempDir), WEBHOOK_URL: 'not-a-url' };
     expect(() => parseConfig(badWebhook)).toThrow(ConfigValidationError);

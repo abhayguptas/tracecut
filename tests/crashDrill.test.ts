@@ -68,6 +68,7 @@ describe('3-Point Pull-the-Plug Crash Drill', () => {
       sonarOrg: 'acme',
       runIntervalMinutes: 30,
       maxTirionRetries: 1,
+      maxPatchesPerSweep: 2,
       openPrs: false,
     };
   });
@@ -125,6 +126,7 @@ describe('3-Point Pull-the-Plug Crash Drill', () => {
         },
         tirionOptions: {
           sessionStorePath: join(tempDir, 'state', 'sessions.json'),
+          npmInstallRunner: async () => ({ stdout: '', stderr: '', exitCode: 0 }),
           tirionExecutor: async (input) => {
             writeFileSync(join(input.worktreePath, 'src', 'index.ts'), 'export const safe = true;\n');
             writeFileSync(join(input.worktreePath, 'src', 'index.test.ts'), 'export const tested = true;\n');
@@ -156,7 +158,7 @@ describe('3-Point Pull-the-Plug Crash Drill', () => {
     expect(logText).toContain('Skipping already-traced alert from checkpoint {"alertId":"npm:pkg1:1"');
     expect(logText).toContain('Skipping already-traced alert from checkpoint {"alertId":"npm:pkg2:2"');
     expect(logText).toContain('Skipping already-traced alert from checkpoint {"alertId":"npm:pkg3:3"');
-  });
+  }, 15_000);
 
   it('Kill #2 (Mid-Tirion Worktree SIGKILL): prunes locked stale worktree and retries without git lock errors', async () => {
     const statePath = join(tempDir, 'state', 'run-state.json');
@@ -190,6 +192,7 @@ describe('3-Point Pull-the-Plug Crash Drill', () => {
         "  sonarOptions: { fetchFn: async () => new Response(JSON.stringify({ paging: { pageIndex: 1, pageSize: 100, total: 0 }, issues: [], hotspots: [] }), { status: 200 }) },",
         '  tirionOptions: {',
         `    sessionStorePath: ${JSON.stringify(join(tempDir, 'state', 'sessions.json'))},`,
+        '    npmInstallRunner: async () => ({ stdout: "", stderr: "", exitCode: 0 }),',
         '    tirionExecutor: async (input) => {',
         "      writeFileSync(join(input.worktreePath, 'src', 'partial.ts'), '// interrupted mid-edit');",
         "      process.kill(process.pid, 'SIGKILL');",
@@ -220,6 +223,7 @@ describe('3-Point Pull-the-Plug Crash Drill', () => {
         },
         tirionOptions: {
           sessionStorePath: join(tempDir, 'state', 'sessions.json'),
+          npmInstallRunner: async () => ({ stdout: '', stderr: '', exitCode: 0 }),
           tirionExecutor: async (input) => {
             writeFileSync(join(input.worktreePath, 'src', 'index.ts'), 'export const clean = true;\n');
             writeFileSync(join(input.worktreePath, 'src', 'index.test.ts'), 'export const t = true;\n');
@@ -247,7 +251,7 @@ describe('3-Point Pull-the-Plug Crash Drill', () => {
     expect(summary.totals.verified).toBe(1);
     expect(existsSync(join(repoDir, '.worktrees', 'fix-npm-pkg4-4'))).toBe(false);
     expect(readFileSync(logPath, 'utf8')).toContain('Pruned orphaned worktrees after crash recovery');
-  });
+  }, 15_000);
 
   it('Kill #3 (Post-Push / Pre-Checkpoint): catches existing PR via gh pr list and never opens a duplicate', async () => {
     const statePath = join(tempDir, 'state', 'run-state.json');

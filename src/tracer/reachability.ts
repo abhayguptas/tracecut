@@ -77,7 +77,7 @@ function findAllFilesImportingPackage(
       files.push(filePath);
     }
   }
-  return files.sort();
+  return files.sort((a, b) => a.localeCompare(b));
 }
 
 function buildNpmUnreachableReason(

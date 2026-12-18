@@ -29,6 +29,10 @@ const envSchema = z.object({
   SONAR_ORG: z.string().trim().min(1, 'SONAR_ORG is required'),
   RUN_INTERVAL_MINUTES: positiveIntSchema,
   MAX_TIRION_RETRIES: nonNegativeIntSchema,
+  MAX_PATCHES_PER_SWEEP: z.preprocess(
+    (val) => (val === undefined || (typeof val === 'string' && val.trim() === '') ? 2 : val),
+    positiveIntSchema,
+  ),
   OPEN_PRS: strictBooleanSchema,
   WEBHOOK_URL: z
     .string()
@@ -50,6 +54,7 @@ export interface TracecutConfig {
   readonly sonarOrg: string;
   readonly runIntervalMinutes: number;
   readonly maxTirionRetries: number;
+  readonly maxPatchesPerSweep: number;
   readonly openPrs: boolean;
   readonly webhookUrl?: string;
 }
@@ -107,6 +112,7 @@ export function parseConfig(
     sonarOrg: parsed.SONAR_ORG,
     runIntervalMinutes: parsed.RUN_INTERVAL_MINUTES,
     maxTirionRetries: parsed.MAX_TIRION_RETRIES,
+    maxPatchesPerSweep: parsed.MAX_PATCHES_PER_SWEEP,
     openPrs: parsed.OPEN_PRS,
     ...(parsed.WEBHOOK_URL !== undefined ? { webhookUrl: parsed.WEBHOOK_URL } : {}),
   };
