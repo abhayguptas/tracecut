@@ -125,6 +125,7 @@ npm start -- --once
 ## Built with & license
 
 - **Orchestration & memory:** [Future AGI Omega](https://github.com/future-agi/omega) (`@future-agi/omega-core`, `@future-agi/omega-sdk`, `@future-agi/omega-memory`)
-- **Patch worker:** `tirion --prompt`
+- **Patch worker & coding agent:** Tirion (`tirion --prompt`)
 - **Static analysis & verification:** TypeScript Compiler API, `npm audit`, SonarQube Cloud, GitHub CLI (`gh`), Zod, Vitest
+- **Development disclosure:** Core architecture and agent runtime built with Tirion and Omega; Antigravity was used sparingly for minor bug fixes, code cleanup, and UI polish.
 - **License:** [MIT](LICENSE)
