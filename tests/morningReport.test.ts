@@ -166,6 +166,11 @@ describe('generateMorningReport', () => {
     expect(html).toContain('https://github.com/acme/demo/pull/12');
     expect(html).toContain('npm test failed after patch (2 failing tests)');
     expect(html).toContain('Only declared in devDependencies');
+    expect(html).toContain('<section class="panel" id="verified-patches">');
+    expect(html).toContain('<section class="panel" id="refused-gate">');
+    expect(html).not.toContain('< section');
+    expect(html).not.toContain('< h2');
+    expect(html).toContain('sweep-table-wrap');
     expect(html).toContain('What Tracecut Still Gets Wrong');
     expect(html).not.toContain('https://cdn');
     expect(html).not.toContain('<script>alert(1)</script>');

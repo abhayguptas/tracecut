@@ -691,13 +691,16 @@ function renderSweepSparkline(shift: ShiftHistorySummary): string {
   });
   const width = Math.max(120, sweeps.length * 14 + 10);
   const ledgerRows = sweeps
-    .map((s) => `<tr><td><code>${escapeHtml(shortenRunId(s.runId))}</code></td><td class="tabular">${escapeHtml(formatUtcTime(s.startedAt))}</td><td class="tabular">${s.reachableCount}/${s.reachableCount + s.unreachableCount}</td><td class="tabular">${s.prCount}</td><td class="tabular">${s.refusedCount}</td></tr>`)
+    .map((s) => {
+      const compactTime = formatUtcTime(s.startedAt).replace(' UTC', '');
+      return `<tr><td><code>${escapeHtml(shortenRunId(s.runId))}</code></td><td class="tabular">${escapeHtml(compactTime)}</td><td class="tabular">${s.reachableCount}/${s.reachableCount + s.unreachableCount}</td><td class="tabular">${s.prCount}</td><td class="tabular">${s.refusedCount}</td></tr>`;
+    })
     .join('');
 
   return `<svg class="sparkline-svg" viewBox="0 0 ${width} 52" role="img" aria-label="Overnight sweeps activity">${bars.join('')}</svg>
   <details class="trace-details">
     <summary>Inspect ${shift.sweeps.length} overnight sweep(s)</summary>
-    <div class="table-wrap"><table class="matrix-table"><thead><tr><th>Run</th><th>Started</th><th>Reachable</th><th>PRs</th><th>Refused</th></tr></thead><tbody>${ledgerRows}</tbody></table></div>
+    <div class="table-wrap sweep-table-wrap"><table class="matrix-table sweep-table"><thead><tr><th>Run</th><th>UTC</th><th>Reach</th><th>PRs</th><th>Refused</th></tr></thead><tbody>${ledgerRows}</tbody></table></div>
   </details>`;
 }
 
@@ -829,15 +832,15 @@ function renderVerifiedSection(records: readonly AlertCheckpointRecord[], target
     ? '<p class="empty-note">No verified patches or pull requests were produced during this shift.</p>'
     : `<div class="cards-grid">${verified.map((r) => renderVerifiedCard(r, targetRepoPath)).join('\n')}</div>`;
 
-  return `< section class="panel" id = "${normalizeAnchorSlug('Verified Patches')}" >
-    <div class="section-head" >
+  return `<section class="panel" id="${normalizeAnchorSlug('Verified Patches')}">
+    <div class="section-head">
       <div>
-        < h2 > <span class="icon-inline" > ${ ICONS.shield } </span> Verified Patches</h2 >
-          <p class="section-sub" > Fixes verified against target test suites and reachability / quality gates.</p>
-            </div>
-            < span class="pill pill-emerald tabular" > ${ verified.length } verified </span>
-              </div>
-  ${ body }
+        <h2><span class="icon-inline">${ICONS.shield}</span> Verified Patches</h2>
+        <p class="section-sub">Fixes verified against target test suites and reachability / quality gates.</p>
+      </div>
+      <span class="pill pill-emerald tabular">${verified.length} verified</span>
+    </div>
+  ${body}
   </section>`;
 }
 
@@ -876,15 +879,15 @@ function renderRefusedSection(records: readonly AlertCheckpointRecord[]): string
     ? '<p class="empty-note">None — no patches were refused by the deterministic gate during this shift.</p>'
     : `<div class="cards-grid">${refused.map(renderRefusedCard).join('\n')}</div>`;
 
-  return `< section class="panel" id = "${normalizeAnchorSlug('Refused Gate')}" >
-    <div class="section-head" >
+  return `<section class="panel" id="${normalizeAnchorSlug('Refused Gate')}">
+    <div class="section-head">
       <div>
-        < h2 > <span class="icon-inline" > ${ ICONS.alert } </span> Refused by Deterministic Gate &mdash; Human Review Required</h2 >
-          <p class="section-sub" > Honest autopsies for reachable alerts that failed tests, quality gates, or automated patching.</p>
-            </div>
-            < span class="pill pill-amber tabular" > ${ refused.length } refused </span>
-              </div>
-  ${ body }
+        <h2><span class="icon-inline">${ICONS.alert}</span> Refused by Deterministic Gate &mdash; Human Review Required</h2>
+        <p class="section-sub">Honest autopsies for reachable alerts that failed tests, quality gates, or automated patching.</p>
+      </div>
+      <span class="pill pill-amber tabular">${refused.length} refused</span>
+    </div>
+  ${body}
   </section>`;
 }
 
@@ -1366,8 +1369,9 @@ h2 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
   flex-shrink: 0;
 }
 .icon-inline { display: inline-flex; vertical-align: text-bottom; margin-right: 0.35rem; color: var(--cyan); }
-.analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
-.chart-card { display: grid; gap: 0.75rem; align-content: start; }
+.analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; align-items: start; }
+.chart-card { display: grid; gap: 0.75rem; align-content: start; min-width: 0; overflow: hidden; }
+.chart-card .trace-details { min-width: 0; max-width: 100%; }
 .chart-title { display: flex; align-items: center; gap: 0.5rem; font-size: 0.86rem; font-weight: 600; }
 .donut-wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .donut-pct { font-size: 17px; font-weight: 700; fill: var(--fg); }
@@ -1380,7 +1384,10 @@ h2 { margin: 0; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
 .sev-track { position: relative; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
 .sev-total { position: absolute; inset: 0 auto 0 0; background: var(--subtle); opacity: 0.35; }
 .sev-reach { position: absolute; inset: 0 auto 0 0; background: var(--cyan); }
-.sparkline-svg { width: 100%; height: 52px; display: block; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.25rem; }
+.sparkline-svg { box-sizing: border-box; width: 100%; max-width: 100%; height: 52px; display: block; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 0.25rem; }
+.sweep-table-wrap { max-width: 100%; max-height: 230px; overflow: auto; margin-top: 0.45rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.sweep-table { font-size: 0.72rem; }
+.sweep-table th, .sweep-table td { padding: 0.35rem 0.4rem; white-space: nowrap; }
 @media print {
   body { background: #FFFFFF; color: #0F172A; }
   .navbar { position: static; background: #FFFFFF; border-bottom: 1px solid #CBD5E1; }
